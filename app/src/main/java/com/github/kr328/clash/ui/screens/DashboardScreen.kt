@@ -17,18 +17,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +51,7 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.viewmodel.DashboardViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 
@@ -58,11 +68,24 @@ fun formatSpeed(bytesPerSecond: Long): String {
     return "%.1f MB/s".format(bytesPerSecond / (1024.0 * 1024))
 }
 
+fun formatRunningTime(milliseconds: Long): String {
+    val seconds = (milliseconds / 1000).toInt()
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val secs = seconds % 60
+    if (hours > 0) {
+        return String.format("%d:%02d:%02d", hours, minutes, secs)
+    }
+    return String.format("%02d:%02d", minutes, secs)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.content.Intent>) {
     val viewModel: DashboardViewModel = viewModel()
     val context = LocalContext.current
+    val scrollBehavior = MiuixScrollBehavior()
+    var showForceRestartDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.setContext(context)
@@ -73,50 +96,64 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
     Scaffold(
         topBar = {
             TopAppBar(
-                title = "Clash Ultra"
+                title = "Clash Ultra",
+                largeTitle = "Clash Ultra",
+                scrollBehavior = scrollBehavior,
+                actions = {
+                    IconButton(
+                        onClick = { showForceRestartDialog = true },
+                        enabled = viewModel.isRunning && !viewModel.isSniMode
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RestartAlt,
+                            contentDescription = stringResource(id = R.string.force_restart_core)
+                        )
+                    }
+                }
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = {
-                    if (viewModel.isRunning) {
-                        viewModel.stopProxy()
-                    } else {
-                        val intent = viewModel.startProxy(context)
-                        intent?.let { vpnPermissionLauncher.launch(it) }
-                    }
-                },
-                containerColor = if (viewModel.isRunning)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.primary,
-                contentColor = if (viewModel.isRunning)
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                else
-                    MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(
-                    imageVector = if (viewModel.isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (viewModel.isRunning)
-                        stringResource(id = R.string.clash_status_started)
+                    onClick = {
+                        if (viewModel.isRunning) {
+                            viewModel.stopProxy()
+                        } else {
+                            val intent = viewModel.startProxy(context)
+                            intent?.let { vpnPermissionLauncher.launch(it) }
+                        }
+                    },
+                    containerColor = if (viewModel.isRunning)
+                        MaterialTheme.colorScheme.primaryContainer
                     else
-                        stringResource(id = R.string.clash_status_click_to_start),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+                        MaterialTheme.colorScheme.primary,
+                    contentColor = if (viewModel.isRunning)
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    else
+                        MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(
+                        imageVector = if (viewModel.isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (viewModel.isRunning)
+                            formatRunningTime(viewModel.runningTime)
+                        else
+                            stringResource(id = R.string.clash_status_click_to_start),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -130,7 +167,8 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
                         StatusCard(
                             isRunning = viewModel.isRunning,
                             downloadTotal = viewModel.downloadTotal,
-                            uploadTotal = viewModel.uploadTotal
+                            uploadTotal = viewModel.uploadTotal,
+                            isSniMode = viewModel.isSniMode
                         )
                     }
                     Box(modifier = Modifier.weight(1f)) {
@@ -145,11 +183,17 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
             }
 
             item {
-                ModeCard(mode = viewModel.currentMode, onModeChange = { viewModel.setMode(it) })
+                ModeCard(
+                    mode = if (viewModel.isSniMode) "Direct" else viewModel.currentMode,
+                    onModeChange = { if (!viewModel.isSniMode) viewModel.setMode(it) },
+                    isSniMode = viewModel.isSniMode
+                )
             }
 
-            item {
-                ProfileCard(profileName = viewModel.activeProfileName)
+            if (!viewModel.isSniMode) {
+                item {
+                    ProfileCard(profileName = viewModel.activeProfileName)
+                }
             }
 
             item {
@@ -164,17 +208,40 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
             }
         }
     }
+
+    if (showForceRestartDialog) {
+        AlertDialog(
+            onDismissRequest = { showForceRestartDialog = false },
+            title = { Text(stringResource(id = R.string.force_restart_core)) },
+            text = { Text(stringResource(id = R.string.force_restart_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.forceRestartCore(context)
+                        showForceRestartDialog = false
+                    }
+                ) {
+                    Text(stringResource(id = android.R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForceRestartDialog = false }) {
+                    Text(stringResource(id = android.R.string.cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
-fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long) {
+fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long, isSniMode: Boolean = false) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(),
         colors = if (isRunning) {
             CardDefaults.defaultColors(
-                color = Color(0xFFDFFAE4)
+                color = if (isSniMode) Color(0xFFE0E7FF) else Color(0xFFDFFAE4)
             )
         } else {
             CardDefaults.defaultColors()
@@ -191,7 +258,7 @@ fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long) {
                     Icon(
                         modifier = Modifier.size(170.dp),
                         imageVector = Icons.Rounded.CheckCircleOutline,
-                        tint = Color(0xFF36D167),
+                        tint = if (isSniMode) Color(0xFF6366F1) else Color(0xFF36D167),
                         contentDescription = null
                     )
                 }
@@ -214,7 +281,10 @@ fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         modifier = Modifier.fillMaxWidth(),
-                        text = stringResource(id = R.string.clash_status_forwarded_traffic).format(formatBytes(downloadTotal + uploadTotal)),
+                        text = if (isSniMode)
+                            stringResource(id = R.string.sni_bypass_running)
+                        else
+                            stringResource(id = R.string.clash_status_forwarded_traffic).format(formatBytes(downloadTotal + uploadTotal)),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -295,7 +365,7 @@ fun TrafficCard(
 }
 
 @Composable
-fun ModeCard(mode: String, onModeChange: (String) -> Unit) {
+fun ModeCard(mode: String, onModeChange: (String) -> Unit, isSniMode: Boolean = false) {
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -319,17 +389,20 @@ fun ModeCard(mode: String, onModeChange: (String) -> Unit) {
                 ModeTab(
                     text = stringResource(id = R.string.clash_proxy_manage_summary_rule),
                     selected = mode == "Rule",
-                    onClick = { onModeChange("Rule") }
+                    onClick = { onModeChange("Rule") },
+                    enabled = !isSniMode
                 )
                 ModeTab(
                     text = stringResource(id = R.string.clash_proxy_manage_summary_global),
                     selected = mode == "Global",
-                    onClick = { onModeChange("Global") }
+                    onClick = { onModeChange("Global") },
+                    enabled = !isSniMode
                 )
                 ModeTab(
                     text = stringResource(id = R.string.clash_proxy_manage_summary_direct),
                     selected = mode == "Direct",
-                    onClick = { onModeChange("Direct") }
+                    onClick = { onModeChange("Direct") },
+                    enabled = !isSniMode
                 )
             }
         }
@@ -337,11 +410,11 @@ fun ModeCard(mode: String, onModeChange: (String) -> Unit) {
 }
 
 @Composable
-fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit) {
+fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     androidx.compose.material3.Surface(
         modifier = Modifier
             .padding(4.dp)
-            .clickable { onClick() },
+            .clickable(enabled = enabled) { onClick() },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         color = if (selected)
             MaterialTheme.colorScheme.primary
@@ -353,8 +426,10 @@ fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = if (selected)
                 MaterialTheme.colorScheme.onPrimary
+            else if (enabled)
+                MaterialTheme.colorScheme.onSurfaceVariant
             else
-                MaterialTheme.colorScheme.onSurfaceVariant,
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
     }

@@ -28,6 +28,7 @@
     <string name="clash_profile_view_url">View URL</string>
     <string name="clash_profile_edit_url">Edit URL</string>
     <string name="clash_profile_view_config">View Config</string>
+    <string name="clash_profile_edit_config">Edit Config</string>
     <string name="clash_profile_refresh">Refresh</string>
     <string name="clash_profile_updating">Profile Updating</string>
 
@@ -130,4 +131,21 @@
     <string name="language_current">English</string>
     <string name="application_setting_proxy_desc">Proxy mode and settings</string>
     <string name="application_setting_application_desc">Manage app access control</string>
+
+    <string name="sni_bypass_title">SNI Bypass</string>
+    <string name="sni_bypass_enable">Enable SNI Bypass</string>
+    <string name="sni_bypass_summary">Bypass SNI detection by modifying system hosts</string>
+    <string name="sni_bypass_no_root">Requires ROOT permission</string>
+    <string name="sni_bypass_settings">SNI Settings</string>
+    <string name="sni_bypass_update_rules">Update Rules</string>
+    <string name="sni_bypass_update_summary">%d rules loaded</string>
+    <string name="sni_bypass_rules_version">Rules Version</string>
+    <string name="sni_bypass_no_rules">No rules downloaded</string>
+    <string name="sni_bypass_info">About SNI Bypass</string>
+    <string name="sni_bypass_description">SNI (Server Name Indication) is an extension to TLS that allows multiple HTTPS sites to share the same IP address. This feature bypasses SNI-based blocking by modifying system hosts to fake SNI information.</string>
+    <string name="sni_bypass_updating">Updating rules...</string>
+    <string name="sni_bypass_error">Update Error</string>
+    <string name="sni_bypass_running">SNI Bypass Mode</string>
+    <string name="force_restart_core">Force Restart Core</string>
+    <string name="force_restart_confirm">Are you sure you want to force restart the Clash core?\n\nThis is not recommended for normal use.</string>
 </resources>

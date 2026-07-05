@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -34,6 +35,7 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.viewmodel.LogEntry
 import com.github.kr328.clash.viewmodel.LogsViewModel
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 
@@ -54,6 +56,7 @@ fun mapLogLevel(level: String): LogLevelDisplay {
 @Composable
 fun LogsScreen() {
     val viewModel: LogsViewModel = viewModel()
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.startListening()
@@ -63,6 +66,8 @@ fun LogsScreen() {
         topBar = {
             TopAppBar(
                 title = stringResource(id = R.string.clash_logs),
+                largeTitle = stringResource(id = R.string.clash_logs),
+                scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(onClick = { viewModel.clearLogs() }) {
                         Icon(
@@ -78,7 +83,8 @@ fun LogsScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(viewModel.logs) { log ->

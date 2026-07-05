@@ -340,12 +340,13 @@ class Clash(
                         Log.i("First proxy: name=${firstProxy?.name}, type=${firstProxy?.type}, all=${firstProxy?.all}, now=${firstProxy?.now}")
                     }
                     
-                    RawProxyPacket(proxiesData.mode, proxiesData.proxies.mapValues {
+                    RawProxyPacket(proxiesData.mode, proxiesData.proxies.mapValues { entry ->
                         RawProxyPacket.RawProxy(
-                            it.value.type ?: "",
-                            it.value.all ?: emptyList(),
-                            it.value.now,
-                            it.value.history?.map { h -> RawProxyPacket.RawProxy.History(h.delay) } ?: emptyList()
+                            name = entry.key,
+                            type = entry.value.type ?: "",
+                            all = entry.value.all ?: emptyList(),
+                            now = entry.value.now,
+                            history = entry.value.history?.map { h -> RawProxyPacket.RawProxy.History(h.delay) } ?: emptyList()
                         )
                     })
                 } else {
@@ -371,7 +372,13 @@ class Clash(
     }
 
     fun setMode(mode: String) {
-        sendAction("setConfig", defaultJson.encodeToString(mapOf("mode" to mode.lowercase())))
+        val modeValue = when (mode.lowercase()) {
+            "rule" -> 0
+            "global" -> 1
+            "direct" -> 2
+            else -> 0
+        }
+        sendAction("updateConfig", defaultJson.encodeToString(mapOf("mode" to modeValue)))
     }
 
     fun startUrlTest(proxies: List<String>, callback: (String, Long) -> Unit) {
@@ -379,16 +386,17 @@ class Clash(
             val params = mapOf(
                 "proxy-name" to proxy,
                 "test-url" to DEFAULT_URL_TEST_URL,
-                "timeout" to DEFAULT_URL_TEST_TIMEOUT
+                "timeout" to DEFAULT_URL_TEST_TIMEOUT.toString()
             )
             sendAction("asyncTestDelay", defaultJson.encodeToString(params)) { result ->
                 try {
                     val json = lenientJson.parseToJsonElement(result) as JsonObject
-                    val dataStr = json["data"]?.jsonPrimitive?.content
+                    val data = json["data"] as? JsonObject
 
-                    if (dataStr != null && dataStr.isNotEmpty()) {
-                        val delayData = lenientJson.decodeFromString(Delay.serializer(), dataStr)
-                        callback(delayData.name ?: "", delayData.value.toLong())
+                    if (data != null) {
+                        val name = data["name"]?.jsonPrimitive?.content ?: ""
+                        val value = data["value"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+                        callback(name, value.toLong())
                     }
                 } catch (e: Exception) {
                     Log.w("Url test callback failed", e)

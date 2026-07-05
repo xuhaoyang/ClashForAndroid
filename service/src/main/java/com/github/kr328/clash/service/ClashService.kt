@@ -43,6 +43,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 clash?.setSelectProxy(proxy, selected)
 
                 this@ClashService.profileService.setCurrentProfileProxy(proxy, selected)
+
+                sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
             } catch (e: IOException) {
                 Log.w("Set proxy failure", e)
 
@@ -87,14 +89,14 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             thread {
                 try {
                     clash?.startUrlTest(proxies.toList()) { name, delay ->
-                        callback.onResult(name, delay)
+                        if (name != null) {
+                            callback.onResult(name, delay)
+                        }
                     }
                 }
                 catch (e: Exception) {
                     Log.w("Url test failure", e)
                 }
-
-                callback.onResult(null, -1)
             }
         }
 
@@ -321,6 +323,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     override fun preformProfileChanged() {
         eventService.performProfileChangedEvent(ProfileChangedEvent())
+        reloadProfile()
     }
 
     override fun onLogPulled(event: LogEvent) {

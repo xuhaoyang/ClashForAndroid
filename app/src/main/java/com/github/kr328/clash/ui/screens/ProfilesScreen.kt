@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -60,6 +61,7 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.service.data.ClashProfileEntity
 import com.github.kr328.clash.viewmodel.ProfilesViewModel
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import java.io.File
@@ -80,6 +82,7 @@ fun ProfilesScreen() {
     var editingProfile by remember { mutableStateOf<ClashProfileEntity?>(null) }
     var newProfileName by remember { mutableStateOf("") }
     var newProfileUrl by remember { mutableStateOf("") }
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.startObserving()
@@ -88,7 +91,9 @@ fun ProfilesScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = stringResource(id = R.string.clash_profiles)
+                title = stringResource(id = R.string.clash_profiles),
+                largeTitle = stringResource(id = R.string.clash_profiles),
+                scrollBehavior = scrollBehavior
             )
         },
         floatingActionButton = {
@@ -135,7 +140,8 @@ fun ProfilesScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = {
@@ -543,35 +549,79 @@ fun ViewConfigDialog(
     profile: ClashProfileEntity,
     onDismiss: () -> Unit
 ) {
+    var isEditing by remember { mutableStateOf(false) }
+    var editedContent by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    
     val configContent = remember {
         try {
-            File(profile.file).readText()
+            val content = File(profile.file).readText()
+            editedContent = content
+            content
         } catch (_: Exception) {
             "Unable to read config file"
         }
     }
     
+    val saveConfig = {
+        try {
+            File(profile.file).writeText(editedContent)
+            android.widget.Toast.makeText(context, "Config saved", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "Failed to save config", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(id = R.string.clash_profile_view_config)) },
+        title = { Text(stringResource(id = if (isEditing) R.string.clash_profile_edit_config else R.string.clash_profile_view_config)) },
         text = {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.fillMaxWidth().height(300.dp)
             ) {
-                androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
-                    item {
-                        Text(
-                            text = configContent,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            fontSize = 12.sp
-                        )
+                if (isEditing) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = editedContent,
+                        onValueChange = { editedContent = it },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+                    )
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.weight(1f)) {
+                        item {
+                            Text(
+                                text = configContent,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(id = android.R.string.ok))
+            if (isEditing) {
+                TextButton(
+                    onClick = {
+                        saveConfig()
+                        isEditing = false
+                        onDismiss()
+                    }
+                ) {
+                    Text(text = stringResource(id = android.R.string.ok))
+                }
+            } else {
+                TextButton(onClick = { isEditing = true }) {
+                    Text(text = stringResource(id = R.string.clash_profile_edit))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                isEditing = false
+                onDismiss()
+            }) {
+                Text(text = stringResource(id = android.R.string.cancel))
             }
         }
     )

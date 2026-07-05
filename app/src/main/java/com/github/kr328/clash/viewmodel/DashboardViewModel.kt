@@ -44,9 +44,16 @@ class DashboardViewModel : ViewModel() {
     var activeProfileName by mutableStateOf("")
         private set
 
+    var runningTime by mutableStateOf(0L)
+        private set
+
+    var isSniMode by mutableStateOf(false)
+        private set
+
     private var isObserving = false
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
+    private var startTime: Long = 0
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
@@ -66,7 +73,18 @@ class DashboardViewModel : ViewModel() {
                 ServiceProvider.service?.let { service ->
                     try {
                         val status = service.currentProcessStatus
+                        val wasRunning = isRunning
                         isRunning = status == ProcessEvent.STARTED
+
+                        if (isRunning && !wasRunning) {
+                            startTime = System.currentTimeMillis()
+                        }
+
+                        if (isRunning) {
+                            runningTime = System.currentTimeMillis() - startTime
+                        } else {
+                            runningTime = 0
+                        }
 
                         val general = service.queryGeneral()
                         currentMode = when (general.mode) {
@@ -107,6 +125,17 @@ class DashboardViewModel : ViewModel() {
     }
 
     fun startProxy(context: android.content.Context): android.content.Intent? {
+        val sniEnabled = context.getSharedPreferences("sni_bypass", Context.MODE_PRIVATE)
+            .getBoolean("sni_enabled", false)
+        isSniMode = sniEnabled
+        
+        if (sniEnabled) {
+            isRunning = true
+            startTime = System.currentTimeMillis()
+            return null
+        }
+        
+        ServiceProvider.bind(context)
         return ServiceUtils.startProxyService(context)
     }
 
@@ -114,8 +143,21 @@ class DashboardViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             context?.let { ctx ->
                 try {
+                    ctx.getSharedPreferences("clash", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("is_stopping", true)
+                        .apply()
+
                     ctx.stopService(Intent(ctx, com.github.kr328.clash.service.TunService::class.java))
+                    kotlinx.coroutines.delay(1000)
                     ctx.stopService(Intent(ctx, com.github.kr328.clash.service.ClashService::class.java))
+                    ServiceProvider.unbind()
+
+                    ctx.getSharedPreferences("clash", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("is_stopping", false)
+                        .apply()
+
                     isRunning = false
                 } catch (_: Exception) {
                 }
@@ -131,6 +173,27 @@ class DashboardViewModel : ViewModel() {
                     currentMode = mode
                 } catch (_: Exception) {
                 }
+            }
+        }
+    }
+
+    fun forceRestartCore(context: android.content.Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ctx = context.applicationContext
+                ctx.stopService(Intent(ctx, com.github.kr328.clash.service.TunService::class.java))
+                kotlinx.coroutines.delay(1500)
+                ctx.stopService(Intent(ctx, com.github.kr328.clash.service.ClashService::class.java))
+                kotlinx.coroutines.delay(1000)
+                
+                isRunning = false
+                
+                kotlinx.coroutines.delay(500)
+                val intent = ServiceUtils.startProxyService(ctx)
+                if (intent != null) {
+                    ServiceProvider.bind(ctx)
+                }
+            } catch (_: Exception) {
             }
         }
     }

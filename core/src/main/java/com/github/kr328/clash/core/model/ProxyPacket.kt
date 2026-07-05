@@ -26,6 +26,7 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         VLESS,
         TROJAN,
         HYSTERIA,
+        HYSTERIA2,
         WIRE_GUARD,
         TUIC,
         COMPATIBLE,
@@ -49,6 +50,7 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                 VLESS -> "Vless"
                 TROJAN -> "Trojan"
                 HYSTERIA -> "Hysteria"
+                HYSTERIA2 -> "Hysteria2"
                 WIRE_GUARD -> "WireGuard"
                 TUIC -> "Tuic"
                 COMPATIBLE -> "Compatible"
@@ -70,6 +72,15 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         private const val TYPE_HTTP = "Http"
         private const val TYPE_VMESS = "Vmess"
         private const val TYPE_LOAD_BALANCE = "LoadBalance"
+        private const val TYPE_RELAY = "Relay"
+        private const val TYPE_VLESS = "Vless"
+        private const val TYPE_TROJAN = "Trojan"
+        private const val TYPE_HYSTERIA = "Hysteria"
+        private const val TYPE_HYSTERIA2 = "Hysteria2"
+        private const val TYPE_WIRE_GUARD = "WireGuard"
+        private const val TYPE_TUIC = "Tuic"
+        private const val TYPE_COMPATIBLE = "Compatible"
+        private const val TYPE_PASS = "Pass"
         private const val TYPE_UNKNOWN = "Unknown"
 
         fun fromRawProxy(rawProxy: RawProxyPacket): ProxyPacket {
@@ -78,9 +89,14 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
             com.github.kr328.clash.core.utils.Log.i("fromRawProxy: raw proxy count=${rawProxy.proxies.size}, mode=${rawProxy.mode}")
 
             val proxies = rawProxy.proxies.map { entry ->
-                com.github.kr328.clash.core.utils.Log.i("fromRawProxy: proxy name=${entry.key}, type=${entry.value.type}, all=${entry.value.all}, now=${entry.value.now}")
+                val proxyName = entry.key
+                val proxyType = entry.value.type
+                val proxyAll = entry.value.all
+                val proxyNow = entry.value.now
+                
+                com.github.kr328.clash.core.utils.Log.i("fromRawProxy: proxy name=$proxyName, type=$proxyType, all=$proxyAll, now=$proxyNow")
 
-                val type = when ( entry.value.type ) {
+                val type = when ( proxyType ) {
                     TYPE_SELECT -> Type.SELECT
                     TYPE_URL_TEST -> Type.URL_TEST
                     TYPE_FALLBACK -> Type.FALLBACK
@@ -92,19 +108,44 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                     TYPE_HTTP -> Type.HTTP
                     TYPE_VMESS -> Type.VMESS
                     TYPE_LOAD_BALANCE -> Type.LOAD_BALANCE
+                    TYPE_RELAY -> Type.RELAY
+                    TYPE_VLESS -> Type.VLESS
+                    TYPE_TROJAN -> Type.TROJAN
+                    TYPE_HYSTERIA -> Type.HYSTERIA
+                    TYPE_HYSTERIA2 -> Type.HYSTERIA2
+                    TYPE_WIRE_GUARD -> Type.WIRE_GUARD
+                    TYPE_TUIC -> Type.TUIC
+                    TYPE_COMPATIBLE -> Type.COMPATIBLE
+                    TYPE_PASS -> Type.PASS
                     TYPE_UNKNOWN -> Type.UNKNOWN
                     else -> {
-                        com.github.kr328.clash.core.utils.Log.w("Unknown proxy type: ${entry.value.type}")
+                        com.github.kr328.clash.core.utils.Log.w("Unknown proxy type: $proxyType")
                         Type.UNKNOWN
                     }
                 }
 
-                val now = nameToId[entry.value.now] ?: 0
-                val all = entry.value.all.mapNotNull { nameToId[it] }.toSet()
+                val now = nameToId[proxyNow] ?: 0
+                val all = mutableSetOf<Int>()
+                for (proxyNameInAll in proxyAll) {
+                    val id = nameToId[proxyNameInAll]
+                    if (id != null) {
+                        all.add(id)
+                    } else {
+                        com.github.kr328.clash.core.utils.Log.w("fromRawProxy: proxy $proxyNameInAll not found in nameToId, skipping")
+                    }
+                }
                 val delay = entry.value.history.firstOrNull()?.delay ?: 0
 
-                nameToId[entry.key]!! to Proxy(entry.key, type, now, all, delay)
-            }
+                val proxyId = nameToId[proxyName]
+                if (proxyId == null) {
+                    com.github.kr328.clash.core.utils.Log.w("fromRawProxy: proxy $proxyName not found in nameToId, skipping")
+                    return@map null
+                }
+                
+                com.github.kr328.clash.core.utils.Log.i("fromRawProxy: created proxy id=$proxyId, name=$proxyName, type=$type, now=$now, all size=${all.size}")
+
+                proxyId to Proxy(proxyName, type, now, all, delay)
+            }.filterNotNull()
 
             return ProxyPacket(rawProxy.mode, proxies.toMap())
         }

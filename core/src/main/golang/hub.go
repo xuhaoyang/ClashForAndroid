@@ -108,7 +108,7 @@ func handleGetProxies() ProxiesData {
 	
 	log.Infoln("[APP] handleGetProxies: config.GetProxyNameList has %d proxies", len(nameList))
 	for i, name := range nameList {
-		if i < 10 {
+		if i < 20 {
 			log.Infoln("[APP] handleGetProxies: proxy name %d: %s", i, name)
 		}
 	}
@@ -118,7 +118,7 @@ func handleGetProxies() ProxiesData {
 	log.Infoln("[APP] handleGetProxies: tunnel.AllProxies has %d proxies", len(proxies))
 	i := 0
 	for name, p := range proxies {
-		if i < 10 {
+		if i < 20 {
 			log.Infoln("[APP] handleGetProxies: proxy %d: name=%s, type=%s", i, name, p.Type())
 		}
 		i++
@@ -135,20 +135,32 @@ func handleGetProxies() ProxiesData {
 
 		p, ok := proxies[name]
 		if !ok || p == nil {
+			log.Warnln("[APP] handleGetProxies: proxy %s not found in tunnel.AllProxies", name)
 			continue
 		}
-		allNames = append(allNames, name)
+		
+		proxyType := p.Type()
+		switch proxyType {
+		case constant.Selector, constant.URLTest, constant.Fallback, constant.Relay, constant.LoadBalance:
+			allNames = append(allNames, name)
+			log.Infoln("[APP] handleGetProxies: added group %s (type=%s)", name, proxyType)
+		default:
+			log.Infoln("[APP] handleGetProxies: skip non-group proxy %s (type=%s)", name, proxyType)
+		}
 	}
 
 	if !hasGlobal {
 		if p, ok := proxies["GLOBAL"]; ok && p != nil {
 			allNames = append([]string{"GLOBAL"}, allNames...)
+			log.Infoln("[APP] handleGetProxies: prepended GLOBAL")
 		}
 	}
 
 	if len(allNames) == 0 {
-		for name := range proxies {
+		log.Warnln("[APP] handleGetProxies: allNames is empty, adding all proxies as fallback")
+		for name, p := range proxies {
 			allNames = append(allNames, name)
+			log.Infoln("[APP] handleGetProxies: fallback add %s (type=%s)", name, p.Type())
 		}
 	}
 

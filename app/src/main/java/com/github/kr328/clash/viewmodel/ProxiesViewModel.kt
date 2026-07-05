@@ -178,5 +178,5 @@ fun ProxyPacket.Type.isGroupType(): Boolean {
             this == ProxyPacket.Type.URL_TEST ||
             this == ProxyPacket.Type.FALLBACK ||
             this == ProxyPacket.Type.LOAD_BALANCE ||
-            this == ProxyPacket.Type.UNKNOWN
+            this == ProxyPacket.Type.RELAY
 }

@@ -1,8 +1,10 @@
 package com.github.kr328.clash.ui.screens
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Info
@@ -20,13 +24,14 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,9 +51,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.theme.ThemeController
 import com.github.kr328.clash.viewmodel.SettingsViewModel
+import com.github.kr328.clash.ui.screens.AccessControlScreen
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TopAppBar
 
 data class SettingsItem(
@@ -77,15 +85,15 @@ fun SettingsScreen() {
             else AppCompatDelegate.getApplicationLocales()[0]?.language ?: "system"
         )
     }
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.loadSettings()
     }
 
-    if (showAccessControl) {
-        AccessControlScreen(onBack = { showAccessControl = false })
-        return
-    }
+    
+
+    var showSniBypass by remember { mutableStateOf(false) }
 
     val proxySettings = listOf(
         SettingsItem(
@@ -109,6 +117,13 @@ fun SettingsScreen() {
             type = SettingsType.NAVIGATE,
             onClick = { showAccessControl = true }
         ),
+        SettingsItem(
+            title = stringResource(id = R.string.sni_bypass_title),
+            subtitle = stringResource(id = R.string.sni_bypass_summary),
+            icon = Icons.Default.Shield,
+            type = SettingsType.NAVIGATE,
+            onClick = { showSniBypass = true }
+        ),
     )
 
     val appearanceSettings = listOf(
@@ -131,17 +146,16 @@ fun SettingsScreen() {
         ),
     )
 
+    var showAboutScreen by remember { mutableStateOf(false) }
+    var showOpenSourceScreen by remember { mutableStateOf(false) }
+
     val aboutSettings = listOf(
-        SettingsItem(
-            title = stringResource(id = R.string.clash_feedback),
-            icon = Icons.Default.Info,
-            type = SettingsType.NAVIGATE
-        ),
         SettingsItem(
             title = stringResource(id = R.string.about),
             subtitle = "v1.0.0",
             icon = Icons.Default.Security,
-            type = SettingsType.INFO
+            type = SettingsType.NAVIGATE,
+            onClick = { showAboutScreen = true }
         ),
     )
 
@@ -154,58 +168,88 @@ fun SettingsScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = stringResource(id = R.string.clash_settings)
+                title = stringResource(id = R.string.clash_settings),
+                largeTitle = stringResource(id = R.string.clash_settings),
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                SettingsGroup(
-                    title = stringResource(id = R.string.application_setting_proxy),
-                    items = proxySettings,
-                    switchStates = switchStates,
-                    onSwitchChange = { key, value ->
-                        when (key) {
-                            "ipv6" -> viewModel.updateIPv6Enabled(value)
-                            "bypass_private" -> viewModel.updateBypassPrivateNetwork(value)
-                        }
-                    },
-                    onItemClick = { item -> item.onClick() }
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    SettingsGroup(
+                        title = stringResource(id = R.string.application_setting_proxy),
+                        items = proxySettings,
+                        switchStates = switchStates,
+                        onSwitchChange = { key, value ->
+                            when (key) {
+                                "ipv6" -> viewModel.updateIPv6Enabled(value)
+                                "bypass_private" -> viewModel.updateBypassPrivateNetwork(value)
+                            }
+                        },
+                        onItemClick = { item -> item.onClick() }
+                    )
+                }
+
+                item {
+                    SettingsGroup(
+                        title = stringResource(id = R.string.appearance_settings),
+                        items = appearanceSettings,
+                        switchStates = switchStates,
+                        onSwitchChange = { key, value ->
+                            when (key) {
+                                "dark_mode" -> ThemeController.updateDarkMode(value)
+                            }
+                        },
+                        onItemClick = { item -> item.onClick() }
+                    )
+                }
+
+                item {
+                    SettingsGroup(
+                        title = stringResource(id = R.string.about),
+                        items = aboutSettings,
+                        switchStates = emptyMap(),
+                        onSwitchChange = { _, _ -> },
+                        onItemClick = { item -> item.onClick() }
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+
+            if (showAboutScreen) {
+                AboutScreen(
+                    onBack = { showAboutScreen = false },
+                    onOpenSourceClick = { showOpenSourceScreen = true }
                 )
             }
 
-            item {
-                SettingsGroup(
-                    title = stringResource(id = R.string.appearance_settings),
-                    items = appearanceSettings,
-                    switchStates = switchStates,
-                    onSwitchChange = { key, value ->
-                        when (key) {
-                            "dark_mode" -> ThemeController.updateDarkMode(value)
-                        }
-                    },
-                    onItemClick = { item -> item.onClick() }
+            if (showOpenSourceScreen) {
+                OpenSourceScreen(
+                    onBack = { showOpenSourceScreen = false }
                 )
             }
 
-            item {
-                SettingsGroup(
-                    title = stringResource(id = R.string.about),
-                    items = aboutSettings,
-                    switchStates = emptyMap(),
-                    onSwitchChange = { _, _ -> },
-                    onItemClick = { item -> item.onClick() }
+            if (showSniBypass) {
+                SniBypassScreen(
+                    onBack = { showSniBypass = false }
                 )
             }
 
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
+            if (showAccessControl) {
+                AccessControlScreen(
+                    onBack = { showAccessControl = false }
+                )
             }
         }
     }
@@ -303,17 +347,17 @@ fun SettingsItemRow(
     item: SettingsItem,
     isChecked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    isSelected: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (item.type == SettingsType.NAVIGATE)
-                    Modifier.clickable { onClick() }
-                else
-                    Modifier
+            .background(
+                if (isSelected) top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)
+                else Color.Transparent
             )
+            .clickable(enabled = item.type == SettingsType.NAVIGATE) { onClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

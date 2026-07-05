@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,6 +42,7 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.viewmodel.SettingsViewModel
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 
@@ -51,6 +53,7 @@ fun AccessControlScreen(
 ) {
     val viewModel: SettingsViewModel = viewModel()
     val context = LocalContext.current
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.loadAccessControl()
@@ -67,6 +70,8 @@ fun AccessControlScreen(
         topBar = {
             TopAppBar(
                 title = stringResource(id = R.string.proxy_setting_vpn_setting_access_control),
+                largeTitle = stringResource(id = R.string.proxy_setting_vpn_setting_access_control),
+                scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -102,7 +107,8 @@ fun AccessControlScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {

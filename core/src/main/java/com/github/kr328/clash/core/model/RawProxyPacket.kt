@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class RawProxyPacket(val mode: String, val proxies: Map<String, RawProxy>) {
     @Serializable
-    data class RawProxy(val type: String,
+    data class RawProxy(val name: String,
+                        val type: String,
                         val all: List<String> = emptyList(),
                         val now: String = "",
                         val history: List<History> = emptyList()) {

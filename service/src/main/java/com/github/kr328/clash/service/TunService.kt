@@ -111,14 +111,29 @@ class TunService : VpnService(), IClashEventObserver {
     override fun onDestroy() {
         super.onDestroy()
 
-        fileDescriptor.close()
+        try {
+            stopForeground(true)
+        } catch (_: Exception) {}
 
-        clash.stopTunDevice()
-        clash.stop()
+        try {
+            clash.stopTunDevice()
+        } catch (_: Exception) {}
 
-        clash.eventService.unregisterEventObserver(TunService::class.java.simpleName)
+        try {
+            clash.stop()
+        } catch (_: Exception) {}
 
-        unbindService(connection)
+        try {
+            fileDescriptor.close()
+        } catch (_: Exception) {}
+
+        try {
+            clash.eventService.unregisterEventObserver(TunService::class.java.simpleName)
+        } catch (_: Exception) {}
+
+        try {
+            unbindService(connection)
+        } catch (_: Exception) {}
 
         defaultNetworkObserver.unregister()
     }
@@ -129,18 +144,21 @@ class TunService : VpnService(), IClashEventObserver {
                 val startNow = start
                 start = false
 
-                if (startNow)
-                    clash.start()
-                else
-                    stopSelf()
+                val isStopping = getSharedPreferences("clash", Context.MODE_PRIVATE)
+                    .getBoolean("is_stopping", false)
 
-                Log.i("STOPPED")
+                if (isStopping) {
+                    Log.i("STOPPED but isStopping=true, not restarting")
+                    stopSelf()
+                } else if (startNow) {
+                    clash.start()
+                } else {
+                    stopSelf()
+                }
             }
             ProcessEvent.STARTED -> {
                 start = false
                 clash.startTunDevice(fileDescriptor, VPN_MTU)
-
-                Log.i("STARTED")
             }
             else -> {}
         }

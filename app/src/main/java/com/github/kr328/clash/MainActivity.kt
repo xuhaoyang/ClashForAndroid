@@ -18,9 +18,14 @@ import com.github.kr328.clash.ui.theme.darkNavigationBarColor
 import com.github.kr328.clash.ui.theme.darkStatusBarColor
 import com.github.kr328.clash.ui.theme.lightNavigationBarColor
 import com.github.kr328.clash.ui.theme.lightStatusBarColor
+import com.github.kr328.clash.core.event.ProcessEvent
 import com.github.kr328.clash.utils.ServiceUtils
 import com.github.kr328.clash.viewmodel.ServiceProvider
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -38,6 +43,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         ServiceProvider.bind(this)
+
+        kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(500)
+            ServiceProvider.service?.let { service ->
+                try {
+                    val activeProfile = service.profileService.queryActiveProfile()
+                    if (activeProfile != null) {
+                        val status = service.getCurrentProcessStatus()
+                        if (status == ProcessEvent.STOPPED) {
+                            ServiceUtils.startProxyService(this@MainActivity)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
 
         setContent {
             ClashUltraTheme {

@@ -24,6 +24,9 @@
     <string name="clash_profile_item_summary_file">%s (文件)</string>
     <string name="clash_profile_item_summary_url">%s (链接)</string>
     <string name="clash_profile_remove">删除</string>
+    <string name="clash_profile_edit">编辑</string>
+    <string name="clash_profile_view_config">查看配置</string>
+    <string name="clash_profile_edit_config">编辑配置</string>
     <string name="clash_profile_refresh">刷新</string>
     <string name="clash_profile_updating">配置文件更新中</string>
 
@@ -126,4 +129,21 @@
     <string name="language_current">中文</string>
     <string name="application_setting_proxy_desc">代理模式与设置</string>
     <string name="application_setting_application_desc">管理应用访问控制</string>
+
+    <string name="sni_bypass_title">SNI绕过</string>
+    <string name="sni_bypass_enable">启用SNI绕过</string>
+    <string name="sni_bypass_summary">通过修改系统hosts绕过SNI检测</string>
+    <string name="sni_bypass_no_root">需要ROOT权限</string>
+    <string name="sni_bypass_settings">SNI设置</string>
+    <string name="sni_bypass_update_rules">更新上游规则</string>
+    <string name="sni_bypass_update_summary">已加载%d条规则</string>
+    <string name="sni_bypass_rules_version">规则版本</string>
+    <string name="sni_bypass_no_rules">未下载规则</string>
+    <string name="sni_bypass_info">关于SNI绕过</string>
+    <string name="sni_bypass_description">SNI（Server Name Indication）是TLS的扩展，允许多个HTTPS站点共享同一个IP地址。此功能通过修改系统hosts来伪造SNI信息，从而绕过基于SNI的封锁。</string>
+    <string name="sni_bypass_updating">正在更新规则...</string>
+    <string name="sni_bypass_error">更新错误</string>
+    <string name="sni_bypass_running">使用SNI绕过模式中</string>
+    <string name="force_restart_core">强制重启核心</string>
+    <string name="force_restart_confirm">确定要强制重启Clash核心吗？\n\n不推荐在正常使用时使用此功能。</string>
 </resources>

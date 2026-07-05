@@ -1,6 +1,7 @@
 package com.github.kr328.clash.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
@@ -20,9 +23,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +43,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
 import com.github.kr328.clash.viewmodel.ProxiesViewModel
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +54,7 @@ fun ProxiesScreen() {
     val viewModel: ProxiesViewModel = viewModel()
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(viewModel) {
         viewModel.setContext(context)
@@ -72,8 +77,13 @@ fun ProxiesScreen() {
     val currentProxies = currentGroup?.all?.map { id ->
         val name = viewModel.getProxyNameById(id)
         val proxyInfo = viewModel.getProxyByName(name)
-        val delay = viewModel.getProxyDelay(name).toInt()
-        ProxyItemDisplay(name = name, delay = delay.takeIf { it > 0 }, type = proxyInfo?.type?.toString() ?: "")
+        val delay = viewModel.getProxyDelay(name)
+        ProxyItemDisplay(
+            name = name,
+            delay = if (delay > 0) delay else null,
+            type = proxyInfo?.type?.toString() ?: "",
+            isTimeout = delay == -1L
+        )
     } ?: emptyList()
 
     val selectedProxyName = currentGroup?.let { viewModel.getProxyNameById(it.now) } ?: ""
@@ -81,7 +91,9 @@ fun ProxiesScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = stringResource(id = R.string.clash_proxy_manage)
+                title = stringResource(id = R.string.clash_proxy_manage),
+                largeTitle = stringResource(id = R.string.clash_proxy_manage),
+                scrollBehavior = scrollBehavior
             )
         },
         floatingActionButton = {
@@ -114,25 +126,20 @@ fun ProxiesScreen() {
                 .padding(innerPadding)
         ) {
             if (tabs.isNotEmpty()) {
-                TabRow(
+                top.yukonga.miuix.kmp.basic.TabRow(
                     selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    tabs.forEachIndexed { index, title ->
-                        Tab(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            text = { Text(title) }
-                        )
-                    }
-                }
+                    tabs = tabs,
+                    onTabSelected = { selectedTab = it }
+                )
             }
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
             ) {
                 items(currentProxies) { proxy ->
                     ProxyItemCard(
@@ -140,9 +147,7 @@ fun ProxiesScreen() {
                         isSelected = proxy.name == selectedProxyName,
                         onClick = {
                             currentGroup?.let { group ->
-                                if (group.type == com.github.kr328.clash.core.model.ProxyPacket.Type.SELECT) {
-                                    viewModel.selectProxy(group.name, proxy.name)
-                                }
+                                viewModel.selectProxy(group.name, proxy.name)
                             }
                         }
                     )
@@ -158,8 +163,9 @@ fun ProxiesScreen() {
 
 data class ProxyItemDisplay(
     val name: String,
-    val delay: Int? = null,
-    val type: String = ""
+    val delay: Long? = null,
+    val type: String = "",
+    val isTimeout: Boolean = false
 )
 
 @Composable
@@ -168,13 +174,17 @@ fun ProxyItemCard(
     isSelected: Boolean,
     onClick: () -> Unit = {}
 ) {
-    Card(
+    top.yukonga.miuix.kmp.basic.Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    if (isSelected) top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
+                    else Color.Transparent
+                )
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -182,9 +192,9 @@ fun ProxyItemCard(
                 imageVector = Icons.Default.Cloud,
                 contentDescription = null,
                 tint = if (isSelected)
-                    MaterialTheme.colorScheme.secondary
+                    top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
                 else
-                    MaterialTheme.colorScheme.primary,
+                    top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -193,26 +203,46 @@ fun ProxyItemCard(
                     text = proxy.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (isSelected)
+                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
+                    else
+                        MaterialTheme.colorScheme.onSurface
                 )
                 if (proxy.type.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = proxy.type.uppercase(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isSelected)
+                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimaryContainer
+                        else
+                            MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            if (proxy.delay != null) {
+            if (proxy.isTimeout) {
+                Text(
+                    text = "超时",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isSelected) {
+                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+            } else if (proxy.delay != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.SignalCellularAlt,
                         contentDescription = null,
-                        tint = when {
-                            proxy.delay < 100 -> MaterialTheme.colorScheme.primary
-                            proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
-                            else -> MaterialTheme.colorScheme.error
+                        tint = if (isSelected) {
+                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            when {
+                                proxy.delay < 100 -> MaterialTheme.colorScheme.primary
+                                proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.error
+                            }
                         },
                         modifier = Modifier.size(18.dp)
                     )
@@ -220,10 +250,14 @@ fun ProxyItemCard(
                     Text(
                         text = "${proxy.delay}ms",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            proxy.delay < 100 -> MaterialTheme.colorScheme.primary
-                            proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
-                            else -> MaterialTheme.colorScheme.error
+                        color = if (isSelected) {
+                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            when {
+                                proxy.delay < 100 -> MaterialTheme.colorScheme.primary
+                                proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.error
+                            }
                         }
                     )
                 }
