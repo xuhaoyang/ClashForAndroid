@@ -19,9 +19,17 @@ object ServiceUtils {
                     val prepare = VpnService.prepare(context)
 
                     if ( prepare != null )
-                        return prepare
+                        return prepare.apply {
+                            if (context !is android.app.Activity) {
+                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                        }
 
-                    context.startService(Intent(context, TunService::class.java))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(Intent(context, TunService::class.java))
+                    } else {
+                        context.startService(Intent(context, TunService::class.java))
+                    }
                 }
                 MainApplication.PROXY_MODE_PROXY_ONLY -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

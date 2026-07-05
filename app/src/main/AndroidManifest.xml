@@ -5,6 +5,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".MainApplication"
@@ -19,70 +22,13 @@
             android:name=".MainActivity"
             android:label="@string/launch_name"
             android:screenOrientation="portrait"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".ProfilesActivity"
-            android:label="@string/clash_profiles"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".CreateProfileActivity"
-            android:label="@string/clash_new_profile"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".ImportFileActivity"
-            android:label="@string/clash_import_from_file"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".ImportUrlActivity"
-            android:label="@string/clash_import_from_url"
-            android:screenOrientation="portrait"
-            android:exported="false" />
-        <activity
-            android:name=".ClashStatusActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".ProxyActivity"
-            android:label="@string/clash_proxy_manage"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".SettingMainActivity"
-            android:label="@string/application_setting_title"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".SettingProxyActivity"
-            android:label="@string/application_setting_proxy"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".SettingAccessActivity"
-            android:label="@string/proxy_setting_vpn_setting_access_control"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".SettingApplicationActivity"
-            android:label="@string/application_setting_application"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".LogActivity"
-            android:label="@string/clash_logs"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity android:name=".FeedbackActivity"
-            android:label="@string/clash_feedback"
-            android:exported="false"
-            android:screenOrientation="portrait" />
         <service
             android:name=".ClashStartService"
             android:exported="false" />
@@ -90,7 +36,8 @@
             android:name=".TileService"
             android:label="@string/launch_name"
             android:icon="@drawable/ic_logo"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -104,5 +51,11 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name="com.github.kr328.clash.service.ClashService"
+            android:exported="false"
+            android:process=":clash"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

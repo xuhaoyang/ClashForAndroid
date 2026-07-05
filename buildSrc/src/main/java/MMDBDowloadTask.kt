@@ -1,5 +1,5 @@
 import org.gradle.api.DefaultTask
-import org.gradle.api.GradleException
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.io.FileOutputStream
@@ -8,9 +8,14 @@ import java.net.URL
 
 open class MMDBDowloadTask : DefaultTask() {
     companion object {
-        const val URL = "http://geolite.maxmind.com/download/geoip/database/GeoLite2-Country.tar.gz"
+        val URLS = listOf(
+            "https://hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb",
+            "https://gh-proxy.com/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+            "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
+        )
     }
 
+    @get:Internal
     var output: String = ""
 
     @TaskAction
@@ -19,23 +24,45 @@ open class MMDBDowloadTask : DefaultTask() {
             parentFile?.mkdirs()
         }
 
-        try {
-            (URL(URL).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
+        fun tryDownload(urlStr: String, label: String): Boolean {
+            return try {
+                println("Downloading MMDB from $label: $urlStr")
+                (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 30000
+                    readTimeout = 60000
 
-                connect()
-                require(responseCode / 100 == 2)
+                    connect()
+                    if (responseCode / 100 != 2) {
+                        disconnect()
+                        return false
+                    }
 
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
+                    FileOutputStream(file).use {
+                        inputStream.copyTo(it)
+                    }
+
+                    disconnect()
                 }
-
-                disconnect()
+                println("MMDB downloaded successfully from $label")
+                true
+            } catch (e: Throwable) {
+                println("WARNING: Failed to download MMDB from $label: ${e.message}")
+                false
             }
         }
-        catch (e: Throwable) {
-            e.printStackTrace()
-            throw GradleException("Download failure", e)
+
+        for ((index, url) in URLS.withIndex()) {
+            val label = when (index) {
+                0 -> "Keccak"
+                1 -> "GitHub Proxy"
+                else -> "GitHub"
+            }
+            if (tryDownload(url, label)) {
+                return
+            }
         }
+
+        println("WARNING: All MMDB download attempts failed. Continuing without MMDB.")
     }
 }

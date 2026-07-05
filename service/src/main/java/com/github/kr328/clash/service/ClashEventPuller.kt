@@ -1,6 +1,5 @@
 package com.github.kr328.clash.service
 
-import android.net.LocalSocket
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.event.BandwidthEvent
 import com.github.kr328.clash.core.event.LogEvent
@@ -15,120 +14,67 @@ class ClashEventPuller(private val clash: Clash, private val master: Master) {
         fun onBandwidthPulled(event: BandwidthEvent)
     }
 
-    private var logSocket: LocalSocket? = null
-    private var speedSocket: LocalSocket? = null
-    private var bandwidthSocket: LocalSocket? = null
+    private var isLogPulling = false
+    private var isSpeedPulling = false
+    private var isBandwidthPulling = false
 
     fun startLogPuller() {
         synchronized(LogEvent::class) {
-            if (logSocket != null)
+            if (isLogPulling)
                 return
+            isLogPulling = true
         }
 
-        thread {
-            clash.pullLogsEvent({
-                synchronized(LogEvent::class) {
-                    if (logSocket != null)
-                        it.close()
-                    else
-                        logSocket = it
-
-                    Log.i("log puller started")
-                }
-            }) {
-                master.onLogPulled(it)
-            }
-
-            synchronized(LogEvent::class) {
-                Log.i("log puller stopped")
-
-                logSocket = null
-            }
+        Log.i("log puller started")
+        clash.pullLogsEvent {
+            master.onLogPulled(it)
         }
     }
 
     fun startSpeedPull() {
         synchronized(SpeedEvent::class) {
-            if (speedSocket != null)
+            if (isSpeedPulling)
                 return
+            isSpeedPulling = true
         }
 
-        thread {
-            clash.pullSpeedEvent({
-                synchronized(SpeedEvent::class) {
-                    if (speedSocket != null) {
-                        it.close()
-                        return@pullSpeedEvent
-                    } else {
-                        speedSocket = it
-                        Log.i("Speed puller started")
-                    }
-
-                }
-            }) {
-                master.onSpeedPulled(it)
-            }
-
-            synchronized(SpeedEvent::class) {
-                Log.i("Speed puller stopped")
-
-                speedSocket = null
-            }
+        Log.i("Speed puller started")
+        clash.pullSpeedEvent {
+            master.onSpeedPulled(it)
         }
     }
 
     fun startBandwidthPull() {
         synchronized(BandwidthEvent::class) {
-            if (bandwidthSocket != null)
+            if (isBandwidthPulling)
                 return
+            isBandwidthPulling = true
         }
 
-        thread {
-            clash.pullBandwidthEvent({
-                synchronized(BandwidthEvent::class) {
-                    if (bandwidthSocket != null) {
-                        it.close()
-                        return@pullBandwidthEvent
-                    } else {
-                        bandwidthSocket = it
-                        Log.i("Bandwidth puller started")
-                    }
-
-                }
-            }) {
-                master.onBandwidthPulled(it)
-            }
-
-            synchronized(BandwidthEvent::class) {
-                Log.i("Bandwidth puller stopped")
-
-                bandwidthSocket = null
-            }
+        Log.i("Bandwidth puller started")
+        clash.pullBandwidthEvent {
+            master.onBandwidthPulled(it)
         }
     }
 
     fun stopLogPull() {
         synchronized(LogEvent::class) {
-            logSocket.closeSilent()
+            isLogPulling = false
+            Log.i("log puller stopped")
         }
     }
 
     fun stopSpeedPull() {
         synchronized(SpeedEvent::class) {
-            speedSocket.closeSilent()
+            isSpeedPulling = false
+            Log.i("Speed puller stopped")
         }
     }
 
     fun stopBandwidthPull() {
         synchronized(BandwidthEvent::class) {
-            bandwidthSocket.closeSilent()
-        }
-    }
-
-    private fun LocalSocket?.closeSilent() {
-        runCatching {
-            this?.outputStream?.write(0)
-            this?.close()
+            isBandwidthPulling = false
+            Log.i("Bandwidth puller stopped")
         }
     }
 }

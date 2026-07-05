@@ -1,8 +1,11 @@
 package com.github.kr328.clash.model
 
-import com.charleskorn.kaml.YamlException
 import kotlinx.serialization.*
-import kotlinx.serialization.internal.StringDescriptor
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 @Serializable(ClashRule.Serializer::class)
 data class ClashRule(val matcher: Matcher, val pattern: String, val target: String, val extras: List<String>) {
@@ -46,7 +49,7 @@ data class ClashRule(val matcher: Matcher, val pattern: String, val target: Stri
                     "DST-PORT" -> DST_PORT
                     "SRC-PORT" -> SRC_PORT
                     "MATCH" -> MATCH
-                    else -> throw YamlException("Invalid matcher $s", 0, 0)
+                    else -> throw IllegalArgumentException("Invalid matcher $s")
                 }
             }
         }
@@ -54,18 +57,18 @@ data class ClashRule(val matcher: Matcher, val pattern: String, val target: Stri
 
     class Serializer : KSerializer<ClashRule> {
         override val descriptor: SerialDescriptor
-            get() = StringDescriptor.withName("rule")
+            get() = PrimitiveSerialDescriptor("rule", PrimitiveKind.STRING)
 
         override fun deserialize(decoder: Decoder): ClashRule {
             val rule = decoder.decodeString().split(",")
 
             return when (rule.size) {
                 0, 1 -> {
-                    throw YamlException("Invalid rule $rule", 0, 0)
+                    throw IllegalArgumentException("Invalid rule $rule")
                 }
                 2 -> {
                     if (Matcher.fromString(rule[0]) != Matcher.MATCH)
-                        throw YamlException("Invalid rule $rule", 0, 0)
+                        throw IllegalArgumentException("Invalid rule $rule")
 
                     ClashRule(Matcher.MATCH, "", rule[1], emptyList())
                 }
@@ -78,11 +81,11 @@ data class ClashRule(val matcher: Matcher, val pattern: String, val target: Stri
             }
         }
 
-        override fun serialize(encoder: Encoder, obj: ClashRule) {
-            if (obj.matcher == Matcher.MATCH) {
-                encoder.encodeString("${obj.matcher},${obj.target}")
+        override fun serialize(encoder: Encoder, value: ClashRule) {
+            if (value.matcher == Matcher.MATCH) {
+                encoder.encodeString("${value.matcher},${value.target}")
             } else {
-                encoder.encodeString("${obj.matcher},${obj.pattern},${obj.target},${obj.extras.joinToString(",")}")
+                encoder.encodeString("${value.matcher},${value.pattern},${value.target},${value.extras.joinToString(",")}")
             }
         }
     }

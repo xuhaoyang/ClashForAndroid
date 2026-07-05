@@ -1,0 +1,129 @@
+<resources>
+    <string name="launch_name">Clash Ultra</string>
+    <string name="application_name">Clash Ultra</string>
+
+    <string name="clash_status_stopped">已停止</string>
+    <string name="clash_status_click_to_start">启动</string>
+    <string name="clash_status_started">运行中</string>
+    <string name="clash_status_forwarded_traffic">已转发 %s</string>
+
+    <string name="clash_proxy_manage">代理</string>
+    <string name="clash_proxy_manage_summary_rule">规则模式</string>
+    <string name="clash_proxy_manage_summary_direct">直连模式</string>
+    <string name="clash_proxy_manage_summary_global">全局模式</string>
+
+    <string name="clash_profiles">配置文件</string>
+    <string name="clash_profiles_summary_selected">已激活 %s</string>
+    <string name="clash_profiles_summary_unselected">未选择</string>
+
+    <string name="clash_logs">日志</string>
+    <string name="clash_settings">设置</string>
+    <string name="clash_feedback">反馈</string>
+    <string name="clash_about">关于</string>
+
+    <string name="clash_profile_item_summary_file">%s (文件)</string>
+    <string name="clash_profile_item_summary_url">%s (链接)</string>
+    <string name="clash_profile_remove">删除</string>
+    <string name="clash_profile_refresh">刷新</string>
+    <string name="clash_profile_updating">配置文件更新中</string>
+
+    <string name="clash_new_profile">新建配置文件</string>
+    <string name="clash_new_profile_file_title">文件</string>
+    <string name="clash_new_profile_file_summary">从本地存储导入</string>
+
+    <string name="clash_new_profile_url_title">链接</string>
+    <string name="clash_new_profile_url_summary">从网络导入</string>
+
+    <string name="clash_import_from_file">从文件导入</string>
+    <string name="clash_import_from_url">从链接导入</string>
+
+    <string name="clash_profile_name">名称</string>
+    <string name="clash_profile_name_hint">未命名</string>
+
+    <string name="clash_profile_file">文件</string>
+    <string name="clash_profile_file_hint">content://</string>
+
+    <string name="clash_profile_url">链接</string>
+    <string name="clash_profile_url_hint">https://</string>
+
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+
+    <string name="clash_import_file_empty_name">名称为空</string>
+    <string name="clash_import_file_empty_path">路径为空</string>
+    <string name="clash_profile_invalid">配置无效: %s</string>
+
+    <string name="clash_proxy_group_title">%s - %s</string>
+
+    <string name="application_setting_title">设置</string>
+    <string name="application_setting_application">应用</string>
+    <string name="application_setting_proxy">代理</string>
+
+    <string name="proxy_setting_vpn_mode">VPN模式</string>
+    <string name="proxy_setting_vpn_mode_summary">处理所有系统流量</string>
+    <string name="proxy_setting_proxy_mode">仅代理模式</string>
+    <string name="proxy_setting_proxy_mode_summary">仅启动Clash内核</string>
+    <string name="proxy_setting_vpn_setting">VPN设置</string>
+    <string name="proxy_setting_vpn_setting_access_control">访问控制</string>
+    <string name="proxy_setting_vpn_setting_access_control_summary">配置应用访问权限</string>
+    <string name="proxy_setting_vpn_setting_bypass_private_network">绕过私有网络</string>
+    <string name="proxy_setting_vpn_setting_bypass_private_network_summary">绕过私有网络子网</string>
+    <string name="proxy_setting_vpn_setting_ipv6">IPv6支持</string>
+    <string name="proxy_setting_vpn_setting_ipv6_summary">路由IPv6流量</string>
+
+    <string name="access_setting_allow_all">全局</string>
+    <string name="access_setting_allow_all_summary">允许所有应用访问VPN</string>
+    <string name="access_setting_allow">白名单</string>
+    <string name="access_setting_allow_summary">允许以下应用访问VPN</string>
+    <string name="access_setting_disallow">黑名单</string>
+    <string name="access_setting_disallow_summary">禁止以下应用访问VPN</string>
+    <string name="access_setting_loading">加载中</string>
+    <string name="access_setting_show_header">显示模式</string>
+    <string name="access_setting_hide_header">隐藏模式</string>
+    <string name="access_setting_select_all">全选</string>
+    <string name="access_setting_select_invert">反选</string>
+    <string name="access_setting_clean_selection">清除选择</string>
+
+    <string name="application_setting_behavior">行为</string>
+    <string name="application_setting_start_on_boot">开机自启</string>
+    <string name="application_setting_start_on_boot_summary">系统启动时自动启动Clash</string>
+
+    <string name="clash_start_service_notification_channel">Clash启动服务</string>
+    <string name="clash_start_service_notification">正在启动Clash</string>
+
+    <string name="not_implemented">尚未实现</string>
+
+    <string name="feedback_source">源代码与问题</string>
+    <string name="feedback_upstream">上游项目</string>
+    <string name="feedback_github_repo">GitHub</string>
+
+    <string name="feedback_group">群组</string>
+    <string name="feedback_telegram_channel">Telegram频道</string>
+    <string name="feedback_telegram_group">Telegram群组</string>
+
+    <string name="feedback_upstream_url" translatable="false">https://github.com/Dreamacro/clash</string>
+    <string name="feedback_github_repo_url" translatable="false">https://github.com/Kr328/ClashForAndroid</string>
+    <string name="feedback_telegram_group_url" translatable="false">https://t.me/clash_for_android</string>
+    <string name="feedback_telegram_channel_url" translatable="false">https://t.me/clash_for_android_channel</string>
+
+    <string name="about_power_by_clash">基于Clash</string>
+
+    <string name="dashboard">仪表盘</string>
+    <string name="traffic_stats">流量统计</string>
+    <string name="download">下载</string>
+    <string name="upload">上传</string>
+    <string name="network_info">网络信息</string>
+    <string name="ip_address">IP地址</string>
+    <string name="country">国家</string>
+    <string name="url_test">延迟测试</string>
+    <string name="selected">已选择</string>
+    <string name="clear">清空</string>
+    <string name="general_settings">通用</string>
+    <string name="appearance_settings">外观</string>
+    <string name="about">关于</string>
+    <string name="dark_mode">深色模式</string>
+    <string name="language">语言</string>
+    <string name="language_current">中文</string>
+    <string name="application_setting_proxy_desc">代理模式与设置</string>
+    <string name="application_setting_application_desc">管理应用访问控制</string>
+</resources>

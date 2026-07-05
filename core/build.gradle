@@ -1,19 +1,25 @@
 apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android-extensions'
 apply plugin: 'kotlin-android'
 apply plugin: 'kotlinx-serialization'
 
 android {
-    compileSdkVersion 29
-    buildToolsVersion "29.0.2"
+    namespace 'com.github.kr328.clash.core'
+    compileSdk 36
+    ndkVersion '28.2.13676358'
 
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 29
+        minSdk 24
+        targetSdk 36
         versionCode 1
         versionName "1.0"
 
         consumerProguardFiles 'consumer-rules.pro'
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_shared"
+            }
+        }
     }
 
     buildTypes {
@@ -23,22 +29,34 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
     sourceSets {
         main {
             assets.srcDirs += ["$buildDir/intermediates/dynamic_assets"]
             jniLibs.srcDirs += ["$buildDir/intermediates/native_output"]
         }
     }
+
     compileOptions {
-        sourceCompatibility = 1.8
-        targetCompatibility = 1.8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
     }
 }
 
 dependencies {
-    implementation "androidx.core:core-ktx:1.1.0"
+    implementation "androidx.core:core-ktx:1.13.1"
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
-    implementation "org.jetbrains.kotlinx:kotlinx-serialization-runtime:0.14.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.0"
 }
 
 afterEvaluate {
@@ -48,6 +66,9 @@ afterEvaluate {
     def ts = compileArch.stream().map { abi ->
         tasks.register("golangBuildFor" + abi.replace("-", "").replace("_", ""), GolangBuildTask.class) {
             setOptions options, abi
+            onlyIf {
+                !file("$buildDir/intermediates/native_output/$abi/libclash.so").exists()
+            }
         }
     }.toArray()
 
@@ -58,29 +79,21 @@ afterEvaluate {
 
     def ds = tasks.register("downloadMMDB", MMDBDowloadTask.class) {
         onlyIf {
-            System.currentTimeMillis() - file("$buildDir/intermediates/cache/Country.tar.gz").lastModified() > 24 * 3600 * 1000L
+            System.currentTimeMillis() - file("$buildDir/intermediates/cache/Country.mmdb").lastModified() > 24 * 3600 * 1000L
         }
 
-        output = "$buildDir/intermediates/cache/Country.tar.gz"
+        output = "$buildDir/intermediates/cache/Country.mmdb"
     }
 
     def es = tasks.register("extractMMDB", Copy.class) {
         onlyIf {
-            file("$buildDir/intermediates/cache/Country.tar.gz").lastModified() > file("$buildDir/intermediates/dynamic_assets/Country.mmdb").lastModified()
+            file("$buildDir/intermediates/cache/Country.mmdb").exists() &&
+                file("$buildDir/intermediates/cache/Country.mmdb").lastModified() > file("$buildDir/intermediates/dynamic_assets/Country.mmdb").lastModified()
         }
 
-        from(tarTree("$buildDir/intermediates/cache/Country.tar.gz")) {
-            include "**/*.mmdb"
-        }
-        into "$buildDir/intermediates/cache/mmdb"
-
-        doLast {
-            file("$buildDir/intermediates/dynamic_assets").mkdirs()
-            fileTree("$buildDir/intermediates/cache/mmdb").visit { FileVisitDetails details ->
-                if ( details.path.endsWith("Country.mmdb") )
-                    details.file.renameTo(file("$buildDir/intermediates/dynamic_assets/Country.mmdb"))
-            }
-        }
+        from "$buildDir/intermediates/cache/Country.mmdb"
+        into "$buildDir/intermediates/dynamic_assets"
+        rename { "Country.mmdb" }
 
         dependsOn ds
     }

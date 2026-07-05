@@ -1,0 +1,84 @@
+package com.github.kr328.clash.viewmodel
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.kr328.clash.core.event.*
+import com.github.kr328.clash.service.IClashEventObserver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+data class LogEntry(
+    val time: String,
+    val level: String,
+    val message: String
+)
+
+class LogsViewModel : ViewModel() {
+    var logs by mutableStateOf<List<LogEntry>>(emptyList())
+        private set
+
+    private var observer: IClashEventObserver? = null
+    private val observerId = "compose_logs_observer_${System.currentTimeMillis()}"
+    private var isListening = false
+
+    fun startListening() {
+        if (isListening) return
+        isListening = true
+
+        observer = object : IClashEventObserver.Stub() {
+            override fun onProcessEvent(event: ProcessEvent?) {}
+            override fun onErrorEvent(event: ErrorEvent?) {}
+            override fun onSpeedEvent(event: SpeedEvent?) {}
+            override fun onBandwidthEvent(event: BandwidthEvent?) {}
+            override fun onProfileChanged(event: ProfileChangedEvent?) {}
+            override fun onProfileReloaded(event: ProfileReloadEvent?) {}
+
+            override fun onLogEvent(event: LogEvent?) {
+                event?.let {
+                    val newLog = LogEntry(
+                        time = java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date(event.time)),
+                        level = it.level.name,
+                        message = it.message
+                    )
+                    logs = listOf(newLog) + logs.take(99)
+                }
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ServiceProvider.service?.eventService?.registerEventObserver(
+                    observerId,
+                    observer,
+                    intArrayOf(com.github.kr328.clash.core.event.Event.EVENT_LOG)
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun stopListening() {
+        if (!isListening) return
+        isListening = false
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ServiceProvider.service?.eventService?.unregisterEventObserver(observerId)
+            } catch (_: Exception) {
+            }
+        }
+        observer = null
+    }
+
+    fun clearLogs() {
+        logs = emptyList()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopListening()
+    }
+}

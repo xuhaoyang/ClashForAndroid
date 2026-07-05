@@ -34,7 +34,7 @@ class ClashStartService : Service() {
         val notification = NotificationCompat
             .Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle(getString(R.string.clash_start_service_notification))
-            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setSmallIcon(R.drawable.ic_logo)
             .build()
 
         startForeground(NOTIFICATION_ID, notification)

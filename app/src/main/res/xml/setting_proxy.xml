@@ -14,7 +14,7 @@
             android:title="@string/proxy_setting_vpn_setting_access_control"
             android:summary="@string/proxy_setting_vpn_setting_access_control_summary">
             <intent
-                android:targetPackage="com.github.kr328.clash"
+                android:targetPackage="com.kira.clash"
                 android:targetClass="com.github.kr328.clash.SettingAccessActivity" />
         </Preference>
     </PreferenceCategory>

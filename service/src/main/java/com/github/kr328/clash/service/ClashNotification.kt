@@ -36,7 +36,11 @@ class ClashNotification(private val context: Service) {
                         MAIN_ACTIVITY_NAME
                     )
                 ),
-                PendingIntent.FLAG_UPDATE_CURRENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
             )
         )
 
@@ -101,8 +105,29 @@ class ClashNotification(private val context: Service) {
     }
 
     private fun update() {
-        if (showing)
-            context.startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification())
+        if (showing) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val serviceType = getServiceForegroundType()
+                context.startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification(), serviceType)
+            } else {
+                context.startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification())
+            }
+        }
+    }
+
+    private fun getServiceForegroundType(): Int {
+        return try {
+            val pkgManager = context.packageManager
+            val componentName = android.content.ComponentName(context, "com.github.kr328.clash.service.ClashService")
+            val info = pkgManager.getServiceInfo(componentName, android.content.pm.PackageManager.GET_META_DATA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                info.foregroundServiceType
+            } else {
+                0
+            }
+        } catch (_: Exception) {
+            0
+        }
     }
 
     private fun createNotification(): Notification {

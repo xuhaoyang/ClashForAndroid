@@ -21,4 +21,13 @@ interface ClashProfileDao {
 
     @Query("DELETE FROM profiles WHERE id = :id")
     fun removeProfile(id: Int)
+
+    @Query("UPDATE profiles SET name = :name WHERE id = :id")
+    fun updateProfile(id: Int, name: String)
+
+    @Query("UPDATE profiles SET token = :token WHERE id = :id")
+    fun updateProfileToken(id: Int, token: String)
+
+    @Query("UPDATE profiles SET expire_time = :expireTime, used_traffic = :usedTraffic, total_traffic = :totalTraffic, last_update = :lastUpdate WHERE id = :id")
+    fun updateProfileSubscriptionInfo(id: Int, expireTime: Long, usedTraffic: Long, totalTraffic: Long, lastUpdate: Long)
 }

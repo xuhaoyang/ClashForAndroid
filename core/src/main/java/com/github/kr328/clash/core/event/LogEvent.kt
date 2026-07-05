@@ -4,7 +4,11 @@ import android.os.Parcel
 import android.os.Parcelable
 import com.github.kr328.clash.core.serialization.Parcels
 import kotlinx.serialization.*
-import kotlinx.serialization.internal.StringDescriptor
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 @Serializable
 data class LogEvent(val level: Level, val message: String, val time: Long = System.currentTimeMillis()) :
@@ -39,7 +43,7 @@ data class LogEvent(val level: Level, val message: String, val time: Long = Syst
 
     class LevelSerializer : KSerializer<Level> {
         override val descriptor: SerialDescriptor
-            get() = StringDescriptor
+            get() = PrimitiveSerialDescriptor("Level", PrimitiveKind.INT)
 
         override fun deserialize(decoder: Decoder): Level {
             return when (val value = decoder.decodeInt()) {
@@ -51,8 +55,8 @@ data class LogEvent(val level: Level, val message: String, val time: Long = Syst
             }
         }
 
-        override fun serialize(encoder: Encoder, obj: Level) {
-            encoder.encodeInt(obj.value)
+        override fun serialize(encoder: Encoder, value: Level) {
+            encoder.encodeInt(value.value)
         }
     }
 

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.net.VpnService
 import android.os.*
+import androidx.core.app.NotificationCompat
 import com.github.kr328.clash.core.event.*
 import com.github.kr328.clash.core.utils.Log
 import com.github.kr328.clash.service.net.DefaultNetworkObserver
@@ -74,6 +75,31 @@ class TunService : VpnService(), IClashEventObserver {
         }
 
         defaultNetworkObserver.register()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val serviceType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            startForeground(1, createNotification(), serviceType)
+        } else {
+            startForeground(1, createNotification())
+        }
+    }
+
+    private fun createNotification(): android.app.Notification {
+        val channelId = "tun_vpn_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = android.app.NotificationChannel(
+                channelId,
+                "TUN VPN",
+                android.app.NotificationManager.IMPORTANCE_MIN
+            )
+            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(channel)
+        }
+
+        return NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_notification_icon)
+            .setContentTitle(getString(R.string.launch_name))
+            .setContentText(getString(R.string.clash_service_vpn_mode))
+            .build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -116,6 +142,7 @@ class TunService : VpnService(), IClashEventObserver {
 
                 Log.i("STARTED")
             }
+            else -> {}
         }
     }
 

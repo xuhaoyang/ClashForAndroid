@@ -3,85 +3,51 @@ package com.github.kr328.clash.core.serialization
 import android.os.Parcel
 import com.github.kr328.clash.core.utils.Log
 import kotlinx.serialization.*
-import kotlinx.serialization.modules.EmptyModule
-import kotlinx.serialization.modules.SerialModule
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.AbstractDecoder
+import kotlinx.serialization.encoding.AbstractEncoder
+import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.encoding.CompositeEncoder
+import kotlinx.serialization.modules.EmptySerializersModule
+import kotlinx.serialization.modules.SerializersModule
 import java.lang.IllegalArgumentException
 import java.lang.NullPointerException
 
-object Parcels : AbstractSerialFormat(EmptyModule) {
+object Parcels {
+    val serializersModule: SerializersModule = EmptySerializersModule()
+
     fun <T> dump(serializer: SerializationStrategy<T>, obj: T, parcel: Parcel) {
-        serializer.serialize(ParcelsEncoder(parcel), obj)
+        val encoder = ParcelsEncoder(parcel)
+        encoder.encodeSerializableValue(serializer, obj)
     }
 
     fun <T> load(deserializer: DeserializationStrategy<T>, parcel: Parcel): T {
-        return deserializer.deserialize(ParcelsDecoder(parcel))
+        val decoder = ParcelsDecoder(parcel)
+        return decoder.decodeSerializableValue(deserializer)
     }
 
-    private class ParcelsEncoder(private val parcel: Parcel) :
-        Encoder, CompositeEncoder {
-        override val context: SerialModule
-            get() = EmptyModule
+    private class ParcelsEncoder(private val parcel: Parcel) : AbstractEncoder() {
+        override val serializersModule: SerializersModule
+            get() = EmptySerializersModule()
 
         override fun beginCollection(
-            desc: SerialDescriptor,
-            collectionSize: Int,
-            vararg typeParams: KSerializer<*>
+            descriptor: SerialDescriptor,
+            collectionSize: Int
         ): CompositeEncoder {
             encodeInt(collectionSize)
-            return super.beginCollection(desc, collectionSize, *typeParams)
+            return this
         }
 
-        override fun encodeBooleanElement(desc: SerialDescriptor, index: Int, value: Boolean) =
-            encodeBoolean(value)
-        override fun encodeByteElement(desc: SerialDescriptor, index: Int, value: Byte) =
-            encodeByte(value)
-        override fun encodeCharElement(desc: SerialDescriptor, index: Int, value: Char) =
-            encodeChar(value)
-        override fun encodeDoubleElement(desc: SerialDescriptor, index: Int, value: Double) =
-            encodeDouble(value)
-        override fun encodeFloatElement(desc: SerialDescriptor, index: Int, value: Float) =
-            encodeFloat(value)
-        override fun encodeIntElement(desc: SerialDescriptor, index: Int, value: Int) =
-            encodeInt(value)
-        override fun encodeLongElement(desc: SerialDescriptor, index: Int, value: Long) =
-            encodeLong(value)
-        override fun encodeShortElement(desc: SerialDescriptor, index: Int, value: Short) =
-            encodeShort(value)
-        override fun encodeStringElement(desc: SerialDescriptor, index: Int, value: String) =
-            encodeString(value)
-        override fun encodeUnitElement(desc: SerialDescriptor, index: Int) =
-            encodeUnit()
-
-        override fun encodeNonSerializableElement(desc: SerialDescriptor, index: Int, value: Any) =
-            throw IllegalArgumentException("Unsupported")
-        override fun <T : Any> encodeNullableSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            serializer: SerializationStrategy<T>,
-            value: T?
-        ) = encodeNullableSerializableValue(serializer, value)
-        override fun <T> encodeSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            serializer: SerializationStrategy<T>,
-            value: T
-        ) = encodeSerializableValue(serializer, value)
-
-        override fun beginStructure(
-            desc: SerialDescriptor,
-            vararg typeParams: KSerializer<*>
-        ): CompositeEncoder = this
-
         override fun encodeBoolean(value: Boolean) =
-            parcel.writeByte(if ( value ) 1 else 0)
+            parcel.writeByte(if (value) 1 else 0)
         override fun encodeByte(value: Byte) =
             parcel.writeByte(value)
         override fun encodeChar(value: Char) =
-            parcel.writeInt(value.toInt())
+            parcel.writeInt(value.code)
         override fun encodeDouble(value: Double) =
             parcel.writeDouble(value)
-        override fun encodeEnum(enumDescription: SerialDescriptor, ordinal: Int) =
-            parcel.writeInt(ordinal)
+        override fun encodeEnum(enumDescriptor: SerialDescriptor, index: Int) =
+            parcel.writeInt(index)
         override fun encodeFloat(value: Float) =
             parcel.writeFloat(value)
         override fun encodeInt(value: Int) =
@@ -96,97 +62,54 @@ object Parcels : AbstractSerialFormat(EmptyModule) {
             parcel.writeInt(value.toInt())
         override fun encodeString(value: String) =
             parcel.writeString(value)
-        override fun encodeUnit() {}
+
+        override fun beginStructure(descriptor: SerialDescriptor): CompositeEncoder = this
+        override fun endStructure(descriptor: SerialDescriptor) {}
     }
 
-    class ParcelsDecoder(private val parcel: Parcel) : Decoder, CompositeDecoder {
-        override val context: SerialModule
-            get() = EmptyModule
-        override val updateMode: UpdateMode
-            get() = UpdateMode.BANNED
+    private class ParcelsDecoder(private val parcel: Parcel) : AbstractDecoder() {
+        private var elementIndex = 0
 
-        override fun decodeElementIndex(desc: SerialDescriptor) =
-            CompositeDecoder.READ_ALL
-        override fun decodeCollectionSize(desc: SerialDescriptor) =
+        override val serializersModule: SerializersModule
+            get() = EmptySerializersModule()
+
+        override fun decodeElementIndex(descriptor: SerialDescriptor): Int {
+            if (elementIndex == descriptor.elementsCount) return CompositeDecoder.DECODE_DONE
+            return elementIndex++
+        }
+
+        override fun decodeCollectionSize(descriptor: SerialDescriptor): Int =
             decodeInt()
 
-        override fun decodeBooleanElement(desc: SerialDescriptor, index: Int) =
-            decodeBoolean()
-        override fun decodeByteElement(desc: SerialDescriptor, index: Int) =
-            decodeByte()
-        override fun decodeCharElement(desc: SerialDescriptor, index: Int) =
-            decodeChar()
-        override fun decodeDoubleElement(desc: SerialDescriptor, index: Int) =
-            decodeDouble()
-        override fun decodeFloatElement(desc: SerialDescriptor, index: Int) =
-            decodeFloat()
-        override fun decodeIntElement(desc: SerialDescriptor, index: Int) =
-            decodeInt()
-        override fun decodeShortElement(desc: SerialDescriptor, index: Int) =
-            decodeShort()
-        override fun decodeLongElement(desc: SerialDescriptor, index: Int) =
-            decodeLong()
-        override fun decodeStringElement(desc: SerialDescriptor, index: Int) =
-            decodeString()
-        override fun decodeUnitElement(desc: SerialDescriptor, index: Int) =
-            decodeUnit()
-
-        override fun <T : Any> decodeNullableSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            deserializer: DeserializationStrategy<T?>
-        ) = decodeNullableSerializableValue(deserializer)
-        override fun <T> decodeSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            deserializer: DeserializationStrategy<T>
-        ) = decodeSerializableValue(deserializer)
-
-        override fun <T : Any> updateNullableSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            deserializer: DeserializationStrategy<T?>,
-            old: T?
-        ) = updateNullableSerializableValue(deserializer, old)
-
-        override fun <T> updateSerializableElement(
-            desc: SerialDescriptor,
-            index: Int,
-            deserializer: DeserializationStrategy<T>,
-            old: T
-        ) = updateSerializableValue(deserializer, old)
-
-        override fun beginStructure(
-            desc: SerialDescriptor,
-            vararg typeParams: KSerializer<*>
-        ): CompositeDecoder = this
-
-        override fun decodeBoolean() =
+        override fun decodeBoolean(): Boolean =
             parcel.readByte() != 0.toByte()
-        override fun decodeByte() =
+        override fun decodeByte(): Byte =
             parcel.readByte()
-        override fun decodeChar() =
+        override fun decodeChar(): Char =
             parcel.readInt().toChar()
-        override fun decodeDouble() =
+        override fun decodeDouble(): Double =
             parcel.readDouble()
-        override fun decodeEnum(enumDescription: SerialDescriptor) =
+        override fun decodeEnum(enumDescriptor: SerialDescriptor): Int =
             parcel.readInt()
-        override fun decodeFloat() =
+        override fun decodeFloat(): Float =
             parcel.readFloat()
-        override fun decodeInt() =
+        override fun decodeInt(): Int =
             parcel.readInt()
-        override fun decodeLong() =
+        override fun decodeLong(): Long =
             parcel.readLong()
-        override fun decodeNotNullMark() =
+        override fun decodeNotNullMark(): Boolean =
             decodeBoolean()
-        override fun decodeNull() =
-            null
-        override fun decodeShort() =
+        override fun decodeNull(): Nothing? = null
+        override fun decodeShort(): Short =
             parcel.readInt().toShort()
-        override fun decodeString() =
+        override fun decodeString(): String =
             parcel.readString() ?: throw NullPointerException("String null")
-        override fun decodeUnit() {}
+
+        override fun beginStructure(descriptor: SerialDescriptor): CompositeDecoder {
+            elementIndex = 0
+            return this
+        }
+
+        override fun endStructure(descriptor: SerialDescriptor) {}
     }
 }
-
-

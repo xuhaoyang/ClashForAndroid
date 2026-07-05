@@ -22,25 +22,25 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private val executor = Executors.newSingleThreadExecutor()
 
     private val eventService = ClashEventService(this)
-    private val profileService = ClashProfileService(this, this)
+    private lateinit var profileService: ClashProfileService
     private val settingService = ClashSettingService(this)
 
-    private lateinit var clash: Clash
-    private lateinit var puller: ClashEventPuller
+    private var clash: Clash? = null
+    private var puller: ClashEventPuller? = null
     private lateinit var notification: ClashNotification
 
     private val clashService = object : IClashService.Stub() {
         override fun stopTunDevice() {
             notification.setVpn(false)
 
-            clash.stopTunDevice()
+            clash?.stopTunDevice()
         }
 
         override fun setSelectProxy(proxy: String?, selected: String?) {
             require(proxy != null && selected != null)
 
             try {
-                clash.setSelectProxy(proxy, selected)
+                clash?.setSelectProxy(proxy, selected)
 
                 this@ClashService.profileService.setCurrentProfileProxy(proxy, selected)
             } catch (e: IOException) {
@@ -53,12 +53,12 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
 
         override fun queryGeneral(): GeneralPacket {
-            return clash.queryGeneral()
+            return clash?.queryGeneral() ?: GeneralPacket(GeneralPacket.Ports(0, 0, 0, 0), GeneralPacket.Mode.DIRECT)
         }
 
         override fun queryAllProxies(): ProxyPacket {
             return try {
-                ProxyPacket.fromRawProxy(clash.queryProxies())
+                clash?.let { ProxyPacket.fromRawProxy(it.queryProxies()) } ?: ProxyPacket("Unknown", emptyMap())
             } catch (e: Exception) {
                 this@ClashService.eventService.performErrorEvent(
                     ErrorEvent(ErrorEvent.Type.QUERY_PROXY_FAILURE, e.toString())
@@ -67,12 +67,26 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             }
         }
 
+        override fun queryProxiesJson(): String {
+            return try {
+                clash?.let { 
+                    val raw = it.queryProxies()
+                    kotlinx.serialization.json.Json.encodeToString(com.github.kr328.clash.core.model.RawProxyPacket.serializer(), raw)
+                } ?: "{}"
+            } catch (e: Exception) {
+                this@ClashService.eventService.performErrorEvent(
+                    ErrorEvent(ErrorEvent.Type.QUERY_PROXY_FAILURE, e.toString())
+                )
+                "{}"
+            }
+        }
+
         override fun startUrlTest(proxies: Array<out String>?, callback: IUrlTestCallback?) {
             require(proxies != null && callback != null)
 
             thread {
                 try {
-                    clash.startUrlTest(proxies.toList()) { name, delay ->
+                    clash?.startUrlTest(proxies.toList()) { name, delay ->
                         callback.onResult(name, delay)
                     }
                 }
@@ -81,13 +95,12 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 }
 
                 callback.onResult(null, -1)
-                // Ignore exceptions
             }
         }
 
         override fun start() {
             try {
-                clash.process.start()
+                clash?.process?.start()
             } catch (e: Exception) {
                 Log.e("Start failure", e)
 
@@ -98,22 +111,25 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
 
         override fun stop() {
-            clash.process.stop()
+            clash?.process?.stop()
+        }
+
+        override fun setMode(mode: String?) {
+            require(mode != null)
+            clash?.setMode(mode)
         }
 
         override fun startTunDevice(fd: ParcelFileDescriptor, mtu: Int) {
             try {
                 notification.setVpn(true)
 
-                clash.startTunDevice(fd.fileDescriptor, mtu)
+                clash?.startTunDevice(fd.fileDescriptor, mtu)
             } catch (e: Exception) {
                 Log.e("Start tun failure", e)
 
                 this@ClashService.eventService.performErrorEvent(
                     ErrorEvent(ErrorEvent.Type.START_FAILURE, e.toString())
                 )
-            } finally {
-                fd.close()
             }
         }
 
@@ -130,7 +146,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
 
         override fun getCurrentProcessStatus(): ProcessEvent {
-            return clash.process.getProcessStatus()
+            return clash?.process?.getProcessStatus() ?: ProcessEvent.STOPPED
         }
     }
 
@@ -154,44 +170,52 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     override fun acquireEvent(event: Int) {
-        if (clash.process.getProcessStatus() == ProcessEvent.STOPPED)
+        if (clash?.process?.getProcessStatus() == ProcessEvent.STOPPED)
             return
 
         when (event) {
             Event.EVENT_SPEED ->
-                puller.startSpeedPull()
+                puller?.startSpeedPull()
             Event.EVENT_LOG ->
-                puller.startLogPuller()
+                puller?.startLogPuller()
             Event.EVENT_BANDWIDTH ->
-                puller.startBandwidthPull()
+                puller?.startBandwidthPull()
         }
     }
 
     override fun releaseEvent(event: Int) {
-        if (clash.process.getProcessStatus() == ProcessEvent.STOPPED)
+        if (clash?.process?.getProcessStatus() == ProcessEvent.STOPPED)
             return
 
         when (event) {
             Event.EVENT_SPEED ->
-                puller.stopSpeedPull()
+                puller?.stopSpeedPull()
             Event.EVENT_LOG ->
-                puller.stopLogPull()
+                puller?.stopLogPull()
             Event.EVENT_BANDWIDTH ->
-                puller.stopBandwidthPull()
+                puller?.stopBandwidthPull()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
 
-        clash = Clash(
-            this,
-            filesDir.resolve("clash"),
-            cacheDir.resolve("clash_controller"),
-            eventService::performProcessEvent
-        )
+        profileService = ClashProfileService(this, this)
 
-        puller = ClashEventPuller(clash, this)
+        try {
+            clash = Clash(
+                this,
+                filesDir.resolve("clash"),
+                cacheDir.resolve("clash_controller"),
+                eventService::performProcessEvent
+            )
+
+            clash?.let {
+                puller = ClashEventPuller(it, this)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ClashService", "Failed to initialize Clash core", e)
+        }
 
         notification = ClashNotification(this)
 
@@ -210,7 +234,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
-        clash.process.start()
+        clash?.process?.start()
 
         return START_NOT_STICKY
     }
@@ -220,7 +244,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     override fun onDestroy() {
-        clash.process.stop()
+        clash?.process?.stop()
 
         executor.shutdown()
         eventService.shutdown()
@@ -258,32 +282,33 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     private fun reloadProfile() {
         executor.submit {
-            if ( clash.process.getProcessStatus() != ProcessEvent.STARTED)
-                return@submit
-
             val active = profileService.queryActiveProfile()
 
             if (active == null) {
                 eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "No profile activated"))
-                clash.process.stop()
+                clash?.process?.stop()
                 return@submit
             }
 
             Log.i("Loading profile ${active.file}")
 
             try {
-                val remove = clash.loadProfile(
-                    File(active.file),
-                    profileService.queryProfileSelected(active.id)
-                )
+                clash?.let {
+                    val remove = it.loadProfile(
+                        File(active.file),
+                        profileService.queryProfileSelected(active.id)
+                    )
 
-                profileService.removeCurrentProfileProxy(remove)
+                    profileService.removeCurrentProfileProxy(remove)
+                }
 
                 notification.setProfile(active.name)
 
                 eventService.performProfileReloadEvent(ProfileReloadEvent())
+
+                sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
             } catch (e: Exception) {
-                clash.process.stop()
+                clash?.process?.stop()
                 eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, e.message ?: "Unknown"))
                 Log.w("Load profile failure", e)
             }

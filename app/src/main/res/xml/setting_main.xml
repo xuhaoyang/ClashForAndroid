@@ -6,7 +6,7 @@
         android:layout="@layout/preference_main_item">
         <intent
             android:targetClass="com.github.kr328.clash.SettingApplicationActivity"
-            android:targetPackage="com.github.kr328.clash" />
+            android:targetPackage="com.kira.clash" />
     </Preference>
     <Preference
         android:title="@string/application_setting_proxy"
@@ -14,6 +14,6 @@
         android:layout="@layout/preference_main_item">
         <intent
             android:targetClass="com.github.kr328.clash.SettingProxyActivity"
-            android:targetPackage="com.github.kr328.clash" />
+            android:targetPackage="com.kira.clash" />
     </Preference>
 </PreferenceScreen>

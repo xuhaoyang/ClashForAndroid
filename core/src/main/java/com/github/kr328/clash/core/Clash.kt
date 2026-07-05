@@ -1,193 +1,531 @@
 package com.github.kr328.clash.core
 
 import android.content.Context
-import android.net.LocalSocket
 import com.github.kr328.clash.core.event.BandwidthEvent
 import com.github.kr328.clash.core.event.LogEvent
 import com.github.kr328.clash.core.event.ProcessEvent
 import com.github.kr328.clash.core.event.SpeedEvent
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.core.utils.Log
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonConfiguration
-import kotlinx.serialization.stringify
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 class Clash(
     context: Context,
     clashDir: File,
     controllerPath: File,
     listener: (ProcessEvent) -> Unit
-) : BaseClash(controllerPath) {
+) {
     companion object {
-        const val COMMAND_PING = 0
-        const val COMMAND_TUN_START = 1
-        const val COMMAND_TUN_STOP = 2
-        const val COMMAND_PROFILE_RELOAD = 4
-        const val COMMAND_QUERY_PROXIES = 5
-        const val COMMAND_PULL_SPEED = 6
-        const val COMMAND_PULL_LOG = 7
-        const val COMMAND_PULL_BANDWIDTH = 8
-        const val COMMAND_SET_PROXY = 9
-        const val COMMAND_QUERY_GENERAL = 10
-        const val COMMAND_URL_TEST = 11
-
-        const val PING_REPLY = 233
-
         const val DEFAULT_URL_TEST_TIMEOUT = 5000
         const val DEFAULT_URL_TEST_URL = "https://www.gstatic.com/generate_204"
+
+        private val defaultJson = Json { encodeDefaults = true }
+        private val lenientJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 
-    val process = ClashProcess(context, clashDir, controllerPath, listener)
+    private val context = context.applicationContext
+    private val clashDir = clashDir.absolutePath
+    private val listener = listener
 
-    fun ping(): Boolean {
-        return runControlNoException(COMMAND_PING) { _, input, _ ->
-            input.readInt() == PING_REPLY
-        } ?: false
+    private var requestId = 0L
+    private val requestCallbacks = ConcurrentHashMap<String, (String) -> Unit>()
+
+    val process = ClashProcess(this, listener)
+
+    init {
+        try {
+            GoBridge.call {
+                Core.callSetEventListener { }
+            }
+            GoBridge.registerCallback("_event") { result ->
+                if (result != null) {
+                    handleEvent(result)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("Failed to set event listener", e)
+        }
+    }
+
+    private fun generateRequestId(): String {
+        return (++requestId).toString()
+    }
+
+    private fun sendAction(method: String, data: String? = null, callback: ((String) -> Unit)? = null) {
+        val id = generateRequestId()
+        val action = mutableMapOf<String, String>(
+            "id" to id.toString(),
+            "method" to method
+        )
+        if (data != null) {
+            action["data"] = data
+        }
+
+        if (callback != null) {
+            GoBridge.registerCallback(id) { result ->
+                if (result != null) {
+                    callback(result)
+                }
+                GoBridge.unregisterCallback(id)
+            }
+        }
+
+        GoBridge.callAsync {
+            Core.invokeAction(defaultJson.encodeToString(action))
+        }
+    }
+
+    private fun sendActionSync(method: String, data: String? = null, timeout: Long = 15000): String? {
+        val lock = Object()
+        var result: String? = null
+
+        sendAction(method, data) {
+            result = it
+            synchronized(lock) {
+                lock.notify()
+            }
+        }
+
+        synchronized(lock) {
+            lock.wait(timeout)
+        }
+
+        return result
+    }
+
+    private fun handleEvent(result: String) {
+        try {
+            val json = lenientJson.parseToJsonElement(result) as JsonObject
+            val method = json["method"]?.jsonPrimitive?.content
+
+            if (method == "message") {
+                val data = json["data"] as? JsonObject
+                val type = data?.get("type")?.jsonPrimitive?.content
+
+                when (type) {
+                    "log" -> {
+                        listener(ProcessEvent.STARTED)
+                    }
+                    "request" -> {
+                        listener(ProcessEvent.STARTED)
+                    }
+                    "delay" -> {
+                    }
+                    "loaded" -> {
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("Handle event failure", e)
+        }
     }
 
     fun loadProfile(file: File, selected: Map<String, String>): List<String> {
-        return runControl(COMMAND_PROFILE_RELOAD) { _, input, output ->
-            output.writeString(
-                Json(JsonConfiguration.Stable)
-                    .stringify(
-                        LoadProfilePacket.Request.serializer(),
-                        LoadProfilePacket.Request(file.absolutePath, selected)
-                    )
-            )
+        return try {
+            val configContent = file.readText()
+            Log.i("LoadProfile: Original file: ${file.absolutePath}, size: ${configContent.length}")
+            Log.i("LoadProfile: First 500 chars: ${configContent.take(500)}")
 
-            val result = Json(JsonConfiguration.Stable)
-                .parse(LoadProfilePacket.Response.serializer(), input.readString())
+            val configFile = File(clashDir, "config.yaml")
+            configFile.parentFile?.mkdirs()
+            configFile.writeText(configContent)
+            Log.i("LoadProfile: Config written to: ${configFile.absolutePath}")
 
-            if (result.error.isNotEmpty()) {
-                throw IOException(result.error)
+            val mmdbFile = File(clashDir, "geoip.metadb")
+            if (!mmdbFile.exists()) {
+                Log.i("LoadProfile: MMDB file not found, attempting to download...")
+                downloadMMDB(mmdbFile)
             }
 
-            return@runControl result.invalidSelected
+            val geositeFile = File(clashDir, "GeoSite.dat")
+            if (!geositeFile.exists()) {
+                Log.i("LoadProfile: GeoSite.dat file not found, attempting to download...")
+                downloadGeoSite(geositeFile)
+            }
+
+            val initParams = InitParams(
+                homeDir = clashDir,
+                version = 31
+            )
+
+            val setupParams = SetupParams(
+                testUrl = DEFAULT_URL_TEST_URL,
+                selectedMap = selected
+            )
+
+            var error: String? = null
+            val lock = Object()
+
+            GoBridge.registerCallback("_quickSetup") { result ->
+                if (result != null) {
+                    error = result
+                    synchronized(lock) {
+                        lock.notify()
+                    }
+                }
+                GoBridge.unregisterCallback("_quickSetup")
+            }
+
+            GoBridge.callAsync {
+                Core.quickSetup(
+                    defaultJson.encodeToString(initParams),
+                    defaultJson.encodeToString(setupParams)
+                )
+            }
+
+            synchronized(lock) {
+                lock.wait(15000)
+            }
+
+            if (error != null && error!!.isNotEmpty()) {
+                throw IOException("Setup failed: $error")
+            }
+
+            emptyList()
+        } catch (e: Exception) {
+            Log.e("Load profile failed", e)
+            throw IOException("Load profile failed: ${e.message}", e)
+        }
+    }
+
+    private fun downloadMMDB(mmdbFile: File) {
+        val keccakUrl = "https://hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
+        val originalUrl = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
+        val proxyUrl = "https://gh-proxy.com/$originalUrl"
+
+        fun tryDownload(urlStr: String, label: String): Boolean {
+            return try {
+                Log.i("Downloading MMDB from $label: $urlStr")
+                val url = java.net.URL(urlStr)
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.requestMethod = "GET"
+
+                val inputStream = connection.inputStream
+                val outputStream = mmdbFile.outputStream()
+                inputStream.copyTo(outputStream)
+                inputStream.close()
+                outputStream.close()
+                connection.disconnect()
+
+                Log.i("MMDB downloaded successfully from $label: ${mmdbFile.length()} bytes")
+                true
+            } catch (e: Exception) {
+                Log.w("Failed to download MMDB from $label: ${e.message}")
+                false
+            }
+        }
+
+        if (!tryDownload(keccakUrl, "Keccak")) {
+            if (!tryDownload(proxyUrl, "GitHub Proxy")) {
+                if (!tryDownload(originalUrl, "GitHub")) {
+                    Log.w("All MMDB download attempts failed, using empty placeholder")
+                    mmdbFile.writeBytes(ByteArray(0))
+                }
+            }
+        }
+    }
+
+    private fun downloadGeoSite(geositeFile: File) {
+        val keccakUrl = "https://hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
+        val originalUrl = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
+        val proxyUrl = "https://gh-proxy.com/$originalUrl"
+
+        fun tryDownload(urlStr: String, label: String): Boolean {
+            return try {
+                Log.i("Downloading GeoSite.dat from $label: $urlStr")
+                val url = java.net.URL(urlStr)
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.requestMethod = "GET"
+
+                val inputStream = connection.inputStream
+                val outputStream = geositeFile.outputStream()
+                inputStream.copyTo(outputStream)
+                inputStream.close()
+                outputStream.close()
+                connection.disconnect()
+
+                Log.i("GeoSite.dat downloaded successfully from $label: ${geositeFile.length()} bytes")
+                true
+            } catch (e: Exception) {
+                Log.w("Failed to download GeoSite.dat from $label: ${e.message}")
+                false
+            }
+        }
+
+        if (!tryDownload(keccakUrl, "Keccak")) {
+            if (!tryDownload(proxyUrl, "GitHub Proxy")) {
+                if (!tryDownload(originalUrl, "GitHub")) {
+                    Log.w("All GeoSite.dat download attempts failed, using empty placeholder")
+                    geositeFile.writeBytes(ByteArray(0))
+                }
+            }
         }
     }
 
     fun queryGeneral(): GeneralPacket {
-        return runCatching {
-            runControl(COMMAND_QUERY_GENERAL) { _, input, _ ->
-                Json(JsonConfiguration.Stable).parse(GeneralPacket.serializer(), input.readString())
+        return try {
+            val result = sendActionSync("getConfig")
+            if (result != null) {
+                val json = lenientJson.parseToJsonElement(result) as JsonObject
+                val data = json["data"]
+                val code = json["code"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+
+                if (data != null && code == 0) {
+                    val config = lenientJson.decodeFromJsonElement(Config.serializer(), data)
+                    GeneralPacket(
+                        GeneralPacket.Ports(
+                            config.mixedPort ?: 0,
+                            0, 0, 0
+                        ),
+                        GeneralPacket.Mode.valueOf(config.mode?.uppercase() ?: "DIRECT")
+                    )
+                } else {
+                    GeneralPacket(
+                        GeneralPacket.Ports(0, 0, 0, 0),
+                        GeneralPacket.Mode.DIRECT
+                    )
+                }
+            } else {
+                GeneralPacket(
+                    GeneralPacket.Ports(0, 0, 0, 0),
+                    GeneralPacket.Mode.DIRECT
+                )
             }
-        }.getOrDefault(
+        } catch (e: Exception) {
+            Log.w("Query general failed", e)
             GeneralPacket(
                 GeneralPacket.Ports(0, 0, 0, 0),
                 GeneralPacket.Mode.DIRECT
             )
-        )
+        }
     }
 
     fun queryProxies(): RawProxyPacket {
-        return runControl(COMMAND_QUERY_PROXIES) { _, input, _ ->
-            val data = input.readString()
+        return try {
+            val result = sendActionSync("getProxies")
+            if (result != null) {
+                Log.i("Query proxies raw result length: ${result.length}")
+                Log.i("Query proxies raw result: ${result.take(500)}")
+                val json = lenientJson.parseToJsonElement(result) as JsonObject
+                val data = json["data"]
+                val code = json["code"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
 
-            Json(JsonConfiguration.Stable.copy(strictMode = false))
-                .parse(RawProxyPacket.serializer(), data)
+                Log.i("Query proxies code: $code, data exists: ${data != null}")
+                if (data != null) {
+                    Log.i("Query proxies data length: ${data.toString().length}")
+                    Log.i("Query proxies data preview: ${data.toString().take(300)}")
+                }
+
+                if (data != null && code == 0) {
+                    val proxiesData = lenientJson.decodeFromJsonElement(ProxiesData.serializer(), data)
+                    Log.i("Query proxies decoded: mode=${proxiesData.mode}, all count=${proxiesData.all.size}, proxies count=${proxiesData.proxies.size}")
+                    
+                    if (proxiesData.proxies.isNotEmpty()) {
+                        val firstKey = proxiesData.proxies.keys.first()
+                        val firstProxy = proxiesData.proxies[firstKey]
+                        Log.i("First proxy: name=${firstProxy?.name}, type=${firstProxy?.type}, all=${firstProxy?.all}, now=${firstProxy?.now}")
+                    }
+                    
+                    RawProxyPacket(proxiesData.mode, proxiesData.proxies.mapValues {
+                        RawProxyPacket.RawProxy(
+                            it.value.type ?: "",
+                            it.value.all ?: emptyList(),
+                            it.value.now,
+                            it.value.history?.map { h -> RawProxyPacket.RawProxy.History(h.delay) } ?: emptyList()
+                        )
+                    })
+                } else {
+                    Log.w("Query proxies failed: code=$code, data=$data")
+                    RawProxyPacket("DIRECT", emptyMap())
+                }
+            } else {
+                Log.w("Query proxies result is null")
+                RawProxyPacket("DIRECT", emptyMap())
+            }
+        } catch (e: Exception) {
+            Log.w("Query proxies failed", e)
+            RawProxyPacket("DIRECT", emptyMap())
         }
     }
 
     fun setSelectProxy(key: String, value: String) {
-        runControl(COMMAND_SET_PROXY) { _, input, output ->
-            output.writeString(
-                Json(JsonConfiguration.Stable)
-                    .stringify(
-                        SetProxyPacket.Request.serializer(),
-                        SetProxyPacket.Request(key, value)
-                    )
-            )
-
-            val response = Json(JsonConfiguration.Stable).parse(
-                SetProxyPacket.Response.serializer(),
-                input.readString()
-            )
-
-            if (response.error.isNotEmpty())
-                throw IOException(response.error)
-        }
+        val params = mapOf(
+            "group-name" to key,
+            "proxy-name" to value
+        )
+        sendAction("changeProxy", defaultJson.encodeToString(params))
     }
 
-    fun pullSpeedEvent(initial: (LocalSocket) -> Unit, callback: (SpeedEvent) -> Unit) {
-        runControlNoException(COMMAND_PULL_SPEED) { socket, input, _ ->
-            initial(socket)
-
-            while (!Thread.currentThread().isInterrupted) {
-                callback(
-                    Json(JsonConfiguration.Stable).parse(
-                        SpeedEvent.serializer(),
-                        input.readString()
-                    )
-                )
-            }
-        }
-    }
-
-    fun pullLogsEvent(initial: (LocalSocket) -> Unit, callback: (LogEvent) -> Unit) {
-        runControlNoException(COMMAND_PULL_LOG) { socket, input, _ ->
-            initial(socket)
-
-            while (!Thread.currentThread().isInterrupted) {
-                callback(
-                    Json(JsonConfiguration.Stable).parse(
-                        LogEvent.serializer(),
-                        input.readString()
-                    )
-                )
-            }
-        }
-    }
-
-    fun pullBandwidthEvent(initial: (LocalSocket) -> Unit, callback: (BandwidthEvent) -> Unit) {
-        runControlNoException(COMMAND_PULL_BANDWIDTH) { socket, input, _ ->
-            initial(socket)
-
-            while (!Thread.currentThread().isInterrupted) {
-                callback(
-                    Json(JsonConfiguration.Stable).parse(
-                        BandwidthEvent.serializer(),
-                        input.readString()
-                    )
-                )
-            }
-        }
+    fun setMode(mode: String) {
+        sendAction("setConfig", defaultJson.encodeToString(mapOf("mode" to mode.lowercase())))
     }
 
     fun startUrlTest(proxies: List<String>, callback: (String, Long) -> Unit) {
-        runControl(COMMAND_URL_TEST) { _, input, output ->
-            output.writeString(Json(JsonConfiguration.Stable)
-                .stringify(UrlTestPacket.Request.serializer(),
-                    UrlTestPacket.Request(proxies, DEFAULT_URL_TEST_TIMEOUT, DEFAULT_URL_TEST_URL)))
+        proxies.forEach { proxy ->
+            val params = mapOf(
+                "proxy-name" to proxy,
+                "test-url" to DEFAULT_URL_TEST_URL,
+                "timeout" to DEFAULT_URL_TEST_TIMEOUT
+            )
+            sendAction("asyncTestDelay", defaultJson.encodeToString(params)) { result ->
+                try {
+                    val json = lenientJson.parseToJsonElement(result) as JsonObject
+                    val dataStr = json["data"]?.jsonPrimitive?.content
 
-            while ( true ) {
-                val data = input.readString()
-                if ( data.isEmpty() )
-                    return@runControl
-
-                val response = Json(JsonConfiguration.Stable)
-                    .parse(UrlTestPacket.Response.serializer(), data)
-
-                callback(response.name, response.delay)
+                    if (dataStr != null && dataStr.isNotEmpty()) {
+                        val delayData = lenientJson.decodeFromString(Delay.serializer(), dataStr)
+                        callback(delayData.name ?: "", delayData.value.toLong())
+                    }
+                } catch (e: Exception) {
+                    Log.w("Url test callback failed", e)
+                }
             }
         }
-
-        Log.i("Url test exited")
     }
 
     fun startTunDevice(fd: FileDescriptor, mtu: Int) {
-        runControl(COMMAND_TUN_START) { socket, _, output ->
-            socket.setFileDescriptorsForSend(arrayOf(fd))
-            socket.outputStream.write(0)
-            socket.outputStream.flush()
-            output.writeInt(mtu)
-            output.writeInt(0x243)
+        val stack = "mixed"
+        val address = "198.18.0.1/16"
+        val dns = "198.18.0.1"
+
+        val fdInt = try {
+            val field = FileDescriptor::class.java.getDeclaredField("fd")
+            field.isAccessible = true
+            field.getInt(fd)
+        } catch (e: Exception) {
+            0
+        }
+
+        GoBridge.callAsync {
+            Core.startTun(
+                fdInt,
+                { true },
+                { _, _, _, _ -> "" },
+                stack,
+                address,
+                dns
+            )
         }
     }
 
     fun stopTunDevice() {
-        runControlNoException(COMMAND_TUN_STOP)
+        GoBridge.callAsync {
+            Core.stopTun()
+        }
+    }
+
+    fun pullSpeedEvent(callback: (SpeedEvent) -> Unit) {
+        val thread = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                try {
+                    val result = GoBridge.call { Core.getTraffic(true) }
+                    if (result != null && result.isNotEmpty()) {
+                        val traffic = lenientJson.decodeFromString(Traffic.serializer(), result)
+                        callback(SpeedEvent(traffic.up, traffic.down))
+                    }
+                    Thread.sleep(1000)
+                } catch (e: Exception) {
+                    Log.w("Pull speed failed", e)
+                    Thread.sleep(1000)
+                }
+            }
+        }
+        thread.start()
+    }
+
+    fun pullLogsEvent(callback: (LogEvent) -> Unit) {
+        sendAction("startLog")
+    }
+
+    fun pullBandwidthEvent(callback: (BandwidthEvent) -> Unit) {
+        val thread = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                try {
+                    val result = GoBridge.call { Core.getTotalTraffic(true) }
+                    if (result != null && result.isNotEmpty()) {
+                        val traffic = lenientJson.decodeFromString(Traffic.serializer(), result)
+                        callback(BandwidthEvent(traffic.up + traffic.down))
+                    }
+                    Thread.sleep(1000)
+                } catch (e: Exception) {
+                    Log.w("Pull bandwidth failed", e)
+                    Thread.sleep(1000)
+                }
+            }
+        }
+        thread.start()
     }
 }
+
+@kotlinx.serialization.Serializable
+data class Config(
+    val mode: String? = null,
+    @kotlinx.serialization.SerialName("mixed-port")
+    val mixedPort: Int? = null,
+    @kotlinx.serialization.SerialName("allow-lan")
+    val allowLan: Boolean? = null,
+    val ipv6: Boolean? = null
+)
+
+@kotlinx.serialization.Serializable
+data class ProxiesData(
+    val mode: String = "RULE",
+    val all: List<String> = emptyList(),
+    val proxies: Map<String, ProxyInfo> = emptyMap()
+)
+
+@kotlinx.serialization.Serializable
+data class ProxyInfo(
+    val name: String? = null,
+    val type: String? = null,
+    val all: List<String>? = null,
+    val now: String = "",
+    val history: List<History>? = null
+) {
+    @kotlinx.serialization.Serializable
+    data class History(
+        val delay: Long
+    )
+}
+
+@kotlinx.serialization.Serializable
+data class Delay(
+    val url: String? = null,
+    val name: String? = null,
+    val value: Int = -1
+)
+
+@kotlinx.serialization.Serializable
+data class Traffic(
+    val up: Long = 0,
+    val down: Long = 0
+)
+
+@kotlinx.serialization.Serializable
+data class InitParams(
+    @kotlinx.serialization.SerialName("home-dir")
+    val homeDir: String,
+    val version: Int
+)
+
+@kotlinx.serialization.Serializable
+data class SetupParams(
+    @kotlinx.serialization.SerialName("test-url")
+    val testUrl: String,
+    @kotlinx.serialization.SerialName("selected-map")
+    val selectedMap: Map<String, String>
+)

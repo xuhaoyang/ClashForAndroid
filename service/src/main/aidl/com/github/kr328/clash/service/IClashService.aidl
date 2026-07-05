@@ -5,8 +5,9 @@ import com.github.kr328.clash.service.IClashEventService;
 import com.github.kr328.clash.service.IClashProfileService;
 import com.github.kr328.clash.service.IClashSettingService;
 import com.github.kr328.clash.callback.IUrlTestCallback;
-import com.github.kr328.clash.core.event.Event;
-import com.github.kr328.clash.core.model.Packet;
+import com.github.kr328.clash.core.event.ProcessEvent;
+import com.github.kr328.clash.core.model.ProxyPacket;
+import com.github.kr328.clash.core.model.GeneralPacket;
 
 interface IClashService {
     // Services
@@ -23,9 +24,11 @@ interface IClashService {
     void stopTunDevice();
     void start();
     void stop();
+    void setMode(String mode);
 
     // Query
     ProxyPacket queryAllProxies();
     GeneralPacket queryGeneral();
     void startUrlTest(in String[] proxies, IUrlTestCallback callback);
+    String queryProxiesJson();
 }

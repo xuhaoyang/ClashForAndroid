@@ -22,6 +22,14 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         HTTP,
         VMESS,
         LOAD_BALANCE,
+        RELAY,
+        VLESS,
+        TROJAN,
+        HYSTERIA,
+        WIRE_GUARD,
+        TUIC,
+        COMPATIBLE,
+        PASS,
         UNKNOWN;
 
         override fun toString(): String {
@@ -37,6 +45,14 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                 HTTP -> "HTTP"
                 VMESS -> "Vmess"
                 LOAD_BALANCE -> "LoadBalance"
+                RELAY -> "Relay"
+                VLESS -> "Vless"
+                TROJAN -> "Trojan"
+                HYSTERIA -> "Hysteria"
+                WIRE_GUARD -> "WireGuard"
+                TUIC -> "Tuic"
+                COMPATIBLE -> "Compatible"
+                PASS -> "Pass"
                 UNKNOWN -> "Unknown"
             }
         }
@@ -57,11 +73,14 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         private const val TYPE_UNKNOWN = "Unknown"
 
         fun fromRawProxy(rawProxy: RawProxyPacket): ProxyPacket {
-            val hashed = rawProxy.proxies
-                .map { it.key to (it.key.hashCode() to it.value) }.toMap()
+            val nameToId = rawProxy.proxies.keys.withIndex().associate { it.value to it.index + 1 }
 
-            val proxies = hashed.map { entry ->
-                val type = when ( entry.value.second.type ) {
+            com.github.kr328.clash.core.utils.Log.i("fromRawProxy: raw proxy count=${rawProxy.proxies.size}, mode=${rawProxy.mode}")
+
+            val proxies = rawProxy.proxies.map { entry ->
+                com.github.kr328.clash.core.utils.Log.i("fromRawProxy: proxy name=${entry.key}, type=${entry.value.type}, all=${entry.value.all}, now=${entry.value.now}")
+
+                val type = when ( entry.value.type ) {
                     TYPE_SELECT -> Type.SELECT
                     TYPE_URL_TEST -> Type.URL_TEST
                     TYPE_FALLBACK -> Type.FALLBACK
@@ -74,14 +93,17 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                     TYPE_VMESS -> Type.VMESS
                     TYPE_LOAD_BALANCE -> Type.LOAD_BALANCE
                     TYPE_UNKNOWN -> Type.UNKNOWN
-                    else -> Type.UNKNOWN
+                    else -> {
+                        com.github.kr328.clash.core.utils.Log.w("Unknown proxy type: ${entry.value.type}")
+                        Type.UNKNOWN
+                    }
                 }
 
-                val now = hashed[entry.value.second.now]?.first ?: 0
-                val all = entry.value.second.all.mapNotNull { hashed[it]?.first }.toSet()
-                val delay = entry.value.second.history.firstOrNull()?.delay ?: 0
+                val now = nameToId[entry.value.now] ?: 0
+                val all = entry.value.all.mapNotNull { nameToId[it] }.toSet()
+                val delay = entry.value.history.firstOrNull()?.delay ?: 0
 
-                entry.value.first to Proxy(entry.key, type, now, all, delay)
+                nameToId[entry.key]!! to Proxy(entry.key, type, now, all, delay)
             }
 
             return ProxyPacket(rawProxy.mode, proxies.toMap())

@@ -1,55 +1,71 @@
+//go:build android && cgo
+
 package tun
 
+import "C"
 import (
-	"fmt"
-	"strconv"
-
-	"github.com/Dreamacro/clash/dns"
-	T "github.com/Dreamacro/clash/proxy/tun"
+	"github.com/metacubex/mihomo/constant"
+	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/listener/sing_tun"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
+	"net"
+	"net/netip"
+	"strings"
 )
 
-type handler struct {
-	tunAdapter *T.TunAdapter
-}
+func Start(fd int, stack string, address, dns string) *sing_tun.Listener {
+	var prefix4 []netip.Prefix
+	var prefix6 []netip.Prefix
+	tunStack, ok := constant.StackTypeMapping[strings.ToLower(stack)]
+	if !ok {
+		tunStack = constant.TunSystem
+	}
+	for _, a := range strings.Split(address, ",") {
+		a = strings.TrimSpace(a)
+		if len(a) == 0 {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(a)
+		if err != nil {
+			log.Errorln("TUN:", err)
+			return nil
+		}
+		if prefix.Addr().Is4() {
+			prefix4 = append(prefix4, prefix)
+		} else {
+			prefix6 = append(prefix6, prefix)
+		}
+	}
 
-const dnsServerAddress = "172.19.0.2:53"
+	var dnsHijack []string
+	for _, d := range strings.Split(dns, ",") {
+		d = strings.TrimSpace(d)
+		if len(d) == 0 {
+			continue
+		}
+		dnsHijack = append(dnsHijack, net.JoinHostPort(d, "53"))
+	}
 
-var (
-	instance *handler
-)
+	options := LC.Tun{
+		Enable:              true,
+		Device:              "FlClash",
+		Stack:               tunStack,
+		DNSHijack:           dnsHijack,
+		AutoRoute:           false,
+		AutoDetectInterface: false,
+		Inet4Address:        prefix4,
+		Inet6Address:        prefix6,
+		MTU:                 9000,
+		FileDescriptor:      fd,
+	}
 
-// StartTunProxy - start
-func StartTunProxy(fd, mtu int) error {
-	StopTunProxy()
+	listener, err := sing_tun.New(options, tunnel.Tunnel)
 
-	adapter, err := T.NewTunProxy("fd://" + strconv.Itoa(fd) + "?mtu=" + strconv.Itoa(mtu))
 	if err != nil {
-		return err
+		log.Errorln("TUN:", err)
+		return nil
 	}
 
-	instance = &handler{
-		tunAdapter: &adapter,
-	}
-
-	ResetDnsRedirect()
-
-	fmt.Println("Android tun started")
-
-	return nil
-}
-
-// StopTunProxy - stop
-func StopTunProxy() {
-	if instance != nil {
-		(*instance.tunAdapter).Close()
-		instance = nil
-	}
-}
-
-func ResetDnsRedirect() {
-	if instance == nil {
-		return
-	}
-
-	(*instance.tunAdapter).ReCreateDNSServer(dns.DefaultResolver, dnsServerAddress)
+	return listener
 }

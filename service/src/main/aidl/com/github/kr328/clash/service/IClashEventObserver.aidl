@@ -1,6 +1,12 @@
 package com.github.kr328.clash.service;
 
-import com.github.kr328.clash.core.event.Event;
+import com.github.kr328.clash.core.event.ProcessEvent;
+import com.github.kr328.clash.core.event.LogEvent;
+import com.github.kr328.clash.core.event.ErrorEvent;
+import com.github.kr328.clash.core.event.SpeedEvent;
+import com.github.kr328.clash.core.event.BandwidthEvent;
+import com.github.kr328.clash.core.event.ProfileChangedEvent;
+import com.github.kr328.clash.core.event.ProfileReloadEvent;
 
 interface IClashEventObserver {
     void onProcessEvent(in ProcessEvent event);

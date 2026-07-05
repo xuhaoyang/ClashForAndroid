@@ -1,9 +1,9 @@
 <resources>
-    <string name="launch_name">Clash</string>
-    <string name="application_name">Clash for Android</string>
+    <string name="launch_name">Clash Ultra</string>
+    <string name="application_name">Clash Ultra</string>
 
     <string name="clash_status_stopped">Stopped</string>
-    <string name="clash_status_click_to_start">Click here to start</string>
+    <string name="clash_status_click_to_start">Start</string>
     <string name="clash_status_started">Running</string>
     <string name="clash_status_forwarded_traffic">%s Forwarded</string>
 
@@ -24,6 +24,11 @@
     <string name="clash_profile_item_summary_file">%s (File)</string>
     <string name="clash_profile_item_summary_url">%s (URL)</string>
     <string name="clash_profile_remove">Remove</string>
+    <string name="clash_profile_edit">Edit</string>
+    <string name="clash_profile_view_url">View URL</string>
+    <string name="clash_profile_edit_url">Edit URL</string>
+    <string name="clash_profile_view_config">View Config</string>
+    <string name="clash_profile_refresh">Refresh</string>
     <string name="clash_profile_updating">Profile Updating</string>
 
     <string name="clash_new_profile">New Profile</string>
@@ -106,4 +111,23 @@
     <string name="feedback_telegram_channel_url" translatable="false">https://t.me/clash_for_android_channel</string>
 
     <string name="about_power_by_clash">Power by Clash</string>
+
+    <string name="dashboard">Dashboard</string>
+    <string name="traffic_stats">Traffic Stats</string>
+    <string name="download">Download</string>
+    <string name="upload">Upload</string>
+    <string name="network_info">Network Info</string>
+    <string name="ip_address">IP Address</string>
+    <string name="country">Country</string>
+    <string name="url_test">URL Test</string>
+    <string name="selected">Selected</string>
+    <string name="clear">Clear</string>
+    <string name="general_settings">General</string>
+    <string name="appearance_settings">Appearance</string>
+    <string name="about">About</string>
+    <string name="dark_mode">Dark Mode</string>
+    <string name="language">Language</string>
+    <string name="language_current">English</string>
+    <string name="application_setting_proxy_desc">Proxy mode and settings</string>
+    <string name="application_setting_application_desc">Manage app access control</string>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="default_disallow_application">
+        <item>com.kira.clash</item>
+        <item>com.android.networkstack</item>
+    </string-array>
+</resources>

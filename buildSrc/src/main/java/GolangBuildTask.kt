@@ -3,7 +3,6 @@ import org.gradle.api.GradleException
 import org.gradle.api.tasks.Exec
 import java.io.File
 import java.io.FileReader
-
 import java.util.Properties
 
 open class GolangBuildTask : Exec() {
@@ -24,13 +23,29 @@ open class GolangBuildTask : Exec() {
         environment.put("GOOS", "android")
         environment.put("CGO_ENABLED", "1")
         environment.put("GOPATH", project.buildDir.resolve("intermediates/gopath").absolutePath)
+        environment.put("GOPROXY", "https://goproxy.cn,direct")
         environment.put("CXX", toolchainRoot.resolve(compilerPrefix + "-clang++".cmd()).absolutePath)
         environment.put("CC", toolchainRoot.resolve(compilerPrefix + "-clang".cmd()).absolutePath)
         environment.put("LD", toolchainRoot.resolve(linkerPrefix + "ld".exe()).absolutePath)
 
-        commandLine = listOf("go".exe(), "build", "-o", options.outputDir.resolve("$abi/libclash.so").absolutePath)
+        val outputDir = options.outputDir.resolve(abi)
+        outputDir.mkdirs()
+
+        val libPath = outputDir.resolve("libclash.so").absolutePath
+        val headerPath = outputDir.resolve("libclash.h").absolutePath
+
+        commandLine = listOf("go".exe(), "build", "-buildmode=c-shared", "-o", libPath)
 
         super.exec()
+
+        val includesDir = project.projectDir.resolve("src/main/cpp/includes").resolve(abi)
+        includesDir.mkdirs()
+        File(headerPath).copyTo(includesDir.resolve("libclash.h"), overwrite = true)
+
+        val brideHeader = options.sourceDir.resolve("bride.h")
+        if (brideHeader.exists()) {
+            brideHeader.copyTo(includesDir.resolve("bride.h"), overwrite = true)
+        }
     }
 
     fun setOptions(options: GolangBuildOptions, abi: String) {

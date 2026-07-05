@@ -1,16 +1,25 @@
 package com.github.kr328.clash.service
 
 import android.content.Context
+import android.content.Intent
 import com.github.kr328.clash.service.data.ClashDatabase
 import com.github.kr328.clash.service.data.ClashProfileEntity
 import com.github.kr328.clash.service.data.ClashProfileProxyEntity
 
-class ClashProfileService(context: Context, private val master: Master) :
+class ClashProfileService(ctx: Context, private val master: Master) :
     IClashProfileService.Stub() {
     interface Master {
         fun preformProfileChanged()
     }
 
+    private val context = ctx.applicationContext
+
+    private fun sendProfileChangedBroadcast() {
+        context.sendBroadcast(
+            Intent(Constants.CLASH_PROFILE_CHANGED_ACTION)
+                .setPackage(context.packageName)
+        )
+    }
     private val profileDao by lazy {
         ClashDatabase.getInstance(context).openClashProfileDao()
     }
@@ -22,6 +31,7 @@ class ClashProfileService(context: Context, private val master: Master) :
         profileDao.removeProfile(id)
 
         master.preformProfileChanged()
+        sendProfileChangedBroadcast()
     }
 
     override fun addProfile(profile: ClashProfileEntity?) {
@@ -30,6 +40,7 @@ class ClashProfileService(context: Context, private val master: Master) :
         profileDao.addProfile(profile)
 
         master.preformProfileChanged()
+        sendProfileChangedBroadcast()
     }
 
     override fun queryActiveProfile(): ClashProfileEntity? {
@@ -40,10 +51,32 @@ class ClashProfileService(context: Context, private val master: Master) :
         profileDao.setActiveProfile(id)
 
         master.preformProfileChanged()
+        sendProfileChangedBroadcast()
     }
 
     override fun queryProfiles(): Array<ClashProfileEntity> {
         return profileDao.queryProfiles()
+    }
+
+    override fun updateProfile(id: Int, name: String) {
+        profileDao.updateProfile(id, name)
+        
+        master.preformProfileChanged()
+        sendProfileChangedBroadcast()
+    }
+
+    override fun updateProfileToken(id: Int, token: String) {
+        profileDao.updateProfileToken(id, token)
+        
+        master.preformProfileChanged()
+        sendProfileChangedBroadcast()
+    }
+
+    override fun updateProfileSubscriptionInfo(id: Int, expireTime: Long, usedTraffic: Long, totalTraffic: Long, lastUpdate: Long) {
+        profileDao.updateProfileSubscriptionInfo(id, expireTime, usedTraffic, totalTraffic, lastUpdate)
+        
+        master.preformProfileChanged()
+        sendProfileChangedBroadcast()
     }
 
     fun queryProfileSelected(id: Int): Map<String, String> {
