@@ -21,6 +21,43 @@ extern const char *_GoStringPtr(_GoString_ s);
 /* Start of preamble from import "C" comments.  */
 
 
+#line 5 "bride.go"
+
+#include <stdlib.h>
+
+typedef void (*protect_fn_t)(void*, int);
+typedef char* (*resolve_fn_t)(void*, int, const char*, const char*, int);
+typedef void (*release_fn_t)(void*);
+
+static protect_fn_t g_protect_fn = NULL;
+static resolve_fn_t g_resolve_fn = NULL;
+static release_fn_t g_release_fn = NULL;
+
+static void set_protect_fn(void *fn) {
+    g_protect_fn = (protect_fn_t)fn;
+}
+static void set_resolve_fn(void *fn) {
+    g_resolve_fn = (resolve_fn_t)fn;
+}
+static void set_release_fn(void *fn) {
+    g_release_fn = (release_fn_t)fn;
+}
+
+static void call_protect(void *cb, int fd) {
+    if (g_protect_fn) g_protect_fn(cb, fd);
+}
+
+static char* call_resolve(void *cb, int protocol, const char *source, const char *target, int uid) {
+    if (g_resolve_fn) return g_resolve_fn(cb, protocol, source, target, uid);
+    return NULL;
+}
+
+static void call_release(void *cb) {
+    if (g_release_fn) g_release_fn(cb);
+}
+
+#line 1 "cgo-generated-wrapper"
+
 #line 5 "lib.go"
 
 #include <stdlib.h>
@@ -87,6 +124,7 @@ typedef struct { void *data; GoInt len; GoInt cap; } GoSlice;
 extern "C" {
 #endif
 
+extern void registerCallbacks(void* protectFn, void* resolveFn, void* releaseFn);
 extern void invokeAction(void* callback, void* paramsChar);
 extern GoUint8 startTUN(void* callback, int fd, void* stackChar, void* addressChar, void* dnsChar);
 extern void quickSetup(void* callback, void* initParamsChar, void* setupParamsChar);

@@ -8,6 +8,7 @@ import android.content.ServiceConnection
 import android.net.VpnService
 import android.os.*
 import androidx.core.app.NotificationCompat
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.event.*
 import com.github.kr328.clash.core.utils.Log
 import com.github.kr328.clash.service.net.DefaultNetworkObserver
@@ -32,28 +33,55 @@ class TunService : VpnService(), IClashEventObserver {
         }
 
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            Log.i("TunService.onServiceConnected: enter")
             val clash = IClashService.Stub.asInterface(
                 service
-            ) ?: throw NullPointerException()
+            ) ?: throw NullPointerException("IClashService.Stub.asInterface returned null")
 
             this@TunService.clash = clash
 
             start = true
 
-            clash.eventService.registerEventObserver(
-                TunService::class.java.simpleName,
-                this@TunService,
-                intArrayOf()
-            )
+            try {
+                clash.eventService.registerEventObserver(
+                    TunService::class.java.simpleName,
+                    this@TunService,
+                    intArrayOf()
+                )
+                Log.i("TunService.onServiceConnected: event observer registered")
+            } catch (e: Exception) {
+                Log.e("TunService.onServiceConnected: failed to register event observer", e)
+            }
+
+            // Trigger core startup - in VPN mode, ClashService.onStartCommand is never called
+            // because ClashService is only bound via bindService, not started via
+            // startForegroundService. So we must call clash.start() here to fire
+            // ProcessEvent.STARTED, which triggers reloadProfile() -> quickSetup()
+            // and onProcessEvent(STARTED) -> startTunDevice().
+            try {
+                Log.i("TunService.onServiceConnected: calling clash.start() to trigger core startup")
+                clash.start()
+            } catch (e: Exception) {
+                Log.e("TunService.onServiceConnected: clash.start() failed", e)
+            }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
 
+        Log.i("TunService.onCreate: enter")
+
         if (prepare(this) != null) {
+            Log.w("TunService.onCreate: VPN prepare failed, stopping")
             stopSelf()
             return
+        }
+
+        Clash.protectCallback = { fd ->
+            val result = protect(fd)
+            Log.i("TunService.protectCallback: fd=$fd, result=$result")
+            result
         }
 
         settings = ClashSettingService(this)
@@ -68,6 +96,8 @@ class TunService : VpnService(), IClashEventObserver {
             .setMeteredCompat(false)
             .establish() ?: throw NullPointerException("Unable to establish VPN")
 
+        Log.i("TunService.onCreate: VPN established, binding to ClashService")
+
         bindService(Intent(this, ClashService::class.java), connection, Context.BIND_AUTO_CREATE)
 
         defaultNetworkObserver = DefaultNetworkObserver(this) {
@@ -77,11 +107,13 @@ class TunService : VpnService(), IClashEventObserver {
         defaultNetworkObserver.register()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val serviceType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            startForeground(1, createNotification(), serviceType)
-        } else {
+            // FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
+            startForeground(1, createNotification(), 1)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(1, createNotification())
         }
+
+        Log.i("TunService.onCreate: foreground service started")
     }
 
     private fun createNotification(): android.app.Notification {
@@ -109,18 +141,12 @@ class TunService : VpnService(), IClashEventObserver {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-
         try {
-            stopForeground(true)
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {}
 
         try {
             clash.stopTunDevice()
-        } catch (_: Exception) {}
-
-        try {
-            clash.stop()
         } catch (_: Exception) {}
 
         try {
@@ -136,9 +162,14 @@ class TunService : VpnService(), IClashEventObserver {
         } catch (_: Exception) {}
 
         defaultNetworkObserver.unregister()
+
+        Clash.protectCallback = null
+
+        super.onDestroy()
     }
 
     override fun onProcessEvent(event: ProcessEvent?) {
+        Log.i("TunService.onProcessEvent: event=$event, start=$start")
         when (event) {
             ProcessEvent.STOPPED -> {
                 val startNow = start
@@ -148,19 +179,29 @@ class TunService : VpnService(), IClashEventObserver {
                     .getBoolean("is_stopping", false)
 
                 if (isStopping) {
-                    Log.i("STOPPED but isStopping=true, not restarting")
+                    Log.i("TunService.onProcessEvent: STOPPED but isStopping=true, not restarting")
                     stopSelf()
                 } else if (startNow) {
+                    Log.i("TunService.onProcessEvent: STOPPED, calling clash.start() to restart")
                     clash.start()
                 } else {
+                    Log.i("TunService.onProcessEvent: STOPPED, stopping self")
                     stopSelf()
                 }
             }
             ProcessEvent.STARTED -> {
+                Log.i("TunService.onProcessEvent: STARTED, calling startTunDevice")
                 start = false
-                clash.startTunDevice(fileDescriptor, VPN_MTU)
+                try {
+                    clash.startTunDevice(fileDescriptor, VPN_MTU)
+                    Log.i("TunService.onProcessEvent: startTunDevice called successfully")
+                } catch (e: Exception) {
+                    Log.e("TunService.onProcessEvent: startTunDevice failed", e)
+                }
             }
-            else -> {}
+            else -> {
+                Log.i("TunService.onProcessEvent: unhandled event=$event")
+            }
         }
     }
 

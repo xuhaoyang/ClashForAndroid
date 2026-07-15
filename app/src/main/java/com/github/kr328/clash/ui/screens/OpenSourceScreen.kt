@@ -186,17 +186,4 @@ fun OpenSourceCard(
             )
         }
     }
-    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "本项目使用（或引用）了以上开源项目的全部（或部分）代码，感谢开源项目开发者的贡献。",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            ),
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-    }
 }

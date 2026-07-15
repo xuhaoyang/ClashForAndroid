@@ -47,20 +47,21 @@ class ProxiesViewModel : ViewModel() {
         this.context = context.applicationContext
     }
 
-    fun loadProxies() {
+    fun loadProxies(forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val cached = ServiceProvider.cachedProxyPacket
-                if (cached != null) {
-                    android.util.Log.i("ProxiesViewModel", "Using cached proxies: ${cached.proxies.size}")
-                    proxyPacket = cached
-                    proxyGroups = cached.proxies.values.filter { it.type.isGroupType() }.toList()
-                    allProxies = cached.proxies.values.toList()
-                    proxyNameToInfo = cached.proxies.values.associateBy { it.name }
-                    return@launch
+                if (!forceRefresh) {
+                    val cached = ServiceProvider.cachedProxyPacket
+                    if (cached != null) {
+                        android.util.Log.i("ProxiesViewModel", "Using cached proxies: ${cached.proxies.size}")
+                        proxyPacket = cached
+                        proxyGroups = cached.proxies.values.filter { it.type.isGroupType() }.toList()
+                        allProxies = cached.proxies.values.toList()
+                        proxyNameToInfo = cached.proxies.values.associateBy { it.name }
+                    }
                 }
 
-                android.util.Log.i("ProxiesViewModel", "No cached proxies, querying from service...")
+                android.util.Log.i("ProxiesViewModel", "Querying from service...")
                 ServiceProvider.service?.let { service ->
                     val jsonStr = service.queryProxiesJson()
                     android.util.Log.i("ProxiesViewModel", "queryProxiesJson result: ${jsonStr.take(200)}")
@@ -92,8 +93,13 @@ class ProxiesViewModel : ViewModel() {
 
     private fun observeService() {
         viewModelScope.launch(Dispatchers.IO) {
+            // Initial load
+            if (ServiceProvider.isConnected) {
+                loadProxies(true)
+            }
+            // Poll less frequently - every 10 seconds
             while (isObserving) {
-                kotlinx.coroutines.delay(3000)
+                kotlinx.coroutines.delay(10000)
                 if (ServiceProvider.isConnected) {
                     loadProxies()
                 }
@@ -130,31 +136,68 @@ class ProxiesViewModel : ViewModel() {
     }
 
     fun selectProxy(groupName: String, proxyName: String) {
+        android.util.Log.i("ProxiesViewModel", "selectProxy called: group=$groupName, proxy=$proxyName")
+        
+        val proxyId = proxyPacket?.proxies?.entries?.find { it.value.name == proxyName }?.key
+        
+        if (proxyId != null) {
+            val updatedGroups = proxyGroups.map { group ->
+                if (group.name == groupName) {
+                    group.copy(now = proxyId)
+                } else {
+                    group
+                }
+            }
+            proxyGroups = updatedGroups
+            
+            proxyPacket?.let { packet ->
+                val updatedProxies = packet.proxies.toMutableMap()
+                val groupEntry = updatedProxies.entries.find { it.value.name == groupName }
+                if (groupEntry != null) {
+                    updatedProxies[groupEntry.key] = groupEntry.value.copy(now = proxyId)
+                    ServiceProvider.cachedProxyPacket = packet.copy(proxies = updatedProxies)
+                }
+            }
+        }
+        
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                ServiceProvider.service?.let { service ->
-                    service.setSelectProxy(groupName, proxyName)
-                    loadProxies()
+                if (ServiceProvider.isConnected) {
+                    android.util.Log.i("ProxiesViewModel", "Service is connected, calling setSelectProxy")
+                    ServiceProvider.service?.let { service ->
+                        service.setSelectProxy(groupName, proxyName)
+                        android.util.Log.i("ProxiesViewModel", "setSelectProxy succeeded")
+                    } ?: android.util.Log.w("ProxiesViewModel", "Service is null")
+                } else {
+                    android.util.Log.w("ProxiesViewModel", "Service is not connected")
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.e("ProxiesViewModel", "selectProxy failed", e)
             }
         }
     }
 
     fun testUrl(proxies: List<String>) {
+        if (isTesting) return
+        isTesting = true
         viewModelScope.launch(Dispatchers.IO) {
-            isTesting = true
             try {
+                android.util.Log.i("ProxiesViewModel", "Starting URL test for ${proxies.size} proxies")
                 ServiceProvider.service?.let { service ->
+                    val latch = java.util.concurrent.CountDownLatch(proxies.size)
                     service.startUrlTest(proxies.toTypedArray(), object : IUrlTestCallback.Stub() {
                         override fun onResult(proxy: String, delay: Long) {
                             val newDelays = proxyDelays.toMutableMap()
                             newDelays[proxy] = delay
                             proxyDelays = newDelays
+                            android.util.Log.i("ProxiesViewModel", "URL test result: $proxy = ${delay}ms")
+                            latch.countDown()
                         }
                     })
+                    latch.await(60, java.util.concurrent.TimeUnit.SECONDS)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.e("ProxiesViewModel", "URL test failed", e)
             }
             isTesting = false
         }

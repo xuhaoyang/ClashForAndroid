@@ -29,6 +29,9 @@ class Clash(
         const val DEFAULT_URL_TEST_TIMEOUT = 5000
         const val DEFAULT_URL_TEST_URL = "https://www.gstatic.com/generate_204"
 
+        @Volatile
+        var protectCallback: ((Int) -> Boolean)? = null
+
         private val defaultJson = Json { encodeDefaults = true }
         private val lenientJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
@@ -407,26 +410,37 @@ class Clash(
 
     fun startTunDevice(fd: FileDescriptor, mtu: Int) {
         val stack = "mixed"
-        val address = "198.18.0.1/16"
-        val dns = "198.18.0.1"
+        val address = "172.19.0.1/30"
+        val dns = "172.19.0.2"
+
+        Log.i("Clash.startTunDevice: enter, mtu=$mtu, address=$address, dns=$dns")
+        Log.i("Clash.startTunDevice: protectCallback set=${protectCallback != null}")
 
         val fdInt = try {
             val field = FileDescriptor::class.java.getDeclaredField("fd")
             field.isAccessible = true
             field.getInt(fd)
         } catch (e: Exception) {
+            Log.e("Clash.startTunDevice: failed to get fd int", e)
             0
         }
 
+        Log.i("Clash.startTunDevice: fdInt=$fdInt, calling Core.startTun")
+
         GoBridge.callAsync {
-            Core.startTun(
-                fdInt,
-                { true },
-                { _, _, _, _ -> "" },
-                stack,
-                address,
-                dns
-            )
+            try {
+                Core.startTun(
+                    fdInt,
+                    { fd -> protectCallback?.invoke(fd) ?: false },
+                    { _, _, _, _ -> "" },
+                    stack,
+                    address,
+                    dns
+                )
+                Log.i("Clash.startTunDevice: Core.startTun returned successfully")
+            } catch (e: Exception) {
+                Log.e("Clash.startTunDevice: Core.startTun failed", e)
+            }
         }
     }
 

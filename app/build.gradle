@@ -92,5 +92,8 @@ dependencies {
     implementation "com.google.accompanist:accompanist-systemuicontroller:0.35.0-alpha"
     implementation "com.google.accompanist:accompanist-drawablepainter:0.35.0-alpha"
 
+    // Coil
+    implementation "io.coil-kt:coil-compose:2.7.0"
+
     debugImplementation "androidx.compose.ui:ui-tooling"
 }

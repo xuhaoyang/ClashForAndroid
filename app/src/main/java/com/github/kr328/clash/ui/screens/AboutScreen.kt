@@ -18,12 +18,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.github.kr328.clash.R
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
@@ -66,20 +68,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
                     verticalArrangement = Arrangement.Center
                 ) {
                     Spacer(modifier = Modifier.height(40.dp))
-                    Box(
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_logo),
+                        contentDescription = "Logo",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier
                             .size(80.dp)
                             .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowRight,
-                            contentDescription = "Logo",
-                            tint = MiuixTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Clash Ultra",
@@ -151,20 +147,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
+                            AsyncImage(
+                                model = "https://avatars.githubusercontent.com/u/297331574",
+                                contentDescription = "GitHub",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ArrowRight,
-                                    contentDescription = "GitHub",
-                                    tint = MiuixTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            )
                             Column(
                                 verticalArrangement = Arrangement.Center
                             ) {

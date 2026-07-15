@@ -23,15 +23,20 @@ class ClashProcess(
 
     @Synchronized
     fun start() {
-        if (isRunning)
+        Log.i("ClashProcess.start: enter, isRunning=$isRunning")
+        if (isRunning) {
+            Log.i("ClashProcess.start: already running, returning")
             return
+        }
 
         try {
             isRunning = true
+            Log.i("ClashProcess.start: firing ProcessEvent.STARTED")
             listener(ProcessEvent.STARTED)
             Log.i("Clash process started")
         } catch (e: Exception) {
             isRunning = false
+            Log.e("ClashProcess.start: failed, firing STOPPED", e)
             listener(ProcessEvent.STOPPED)
             throw e
         }

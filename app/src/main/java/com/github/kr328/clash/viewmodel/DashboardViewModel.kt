@@ -9,9 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.kr328.clash.core.event.BandwidthEvent
+import com.github.kr328.clash.core.event.Event
 import com.github.kr328.clash.core.event.ProcessEvent
+import com.github.kr328.clash.core.event.SpeedEvent
 import com.github.kr328.clash.core.model.GeneralPacket
+import com.github.kr328.clash.core.model.ProxyPacket
 import com.github.kr328.clash.service.Constants
+import com.github.kr328.clash.service.IClashEventObserver
 import com.github.kr328.clash.utils.ServiceUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +49,9 @@ class DashboardViewModel : ViewModel() {
     var activeProfileName by mutableStateOf("")
         private set
 
+    var currentProxyName by mutableStateOf("")
+        private set
+
     var runningTime by mutableStateOf(0L)
         private set
 
@@ -54,6 +62,9 @@ class DashboardViewModel : ViewModel() {
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
     private var startTime: Long = 0
+    private var lastNetworkUpdateTime: Long = 0
+    private var observer: IClashEventObserver? = null
+    private val observerId = "dashboard_observer_${System.currentTimeMillis()}"
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
@@ -64,6 +75,7 @@ class DashboardViewModel : ViewModel() {
         isObserving = true
         observeService()
         registerProfileChangeReceiver()
+        registerEventObserver()
     }
 
     private fun observeService() {
@@ -95,6 +107,23 @@ class DashboardViewModel : ViewModel() {
 
                         val activeProfile = service.profileService.queryActiveProfile()
                         activeProfileName = activeProfile?.name ?: ""
+
+                        if (isRunning) {
+                            try {
+                                val proxies = service.queryAllProxies()
+                                val globalGroup = proxies?.proxies?.entries?.find {
+                                    it.value.name == "GLOBAL" || it.value.type == ProxyPacket.Type.SELECT
+                                }
+                                if (globalGroup != null) {
+                                    val selectedId = globalGroup.value.now
+                                    val selectedProxy = proxies.proxies[selectedId]
+                                    currentProxyName = selectedProxy?.name ?: ""
+                                }
+                            } catch (_: Exception) {
+                            }
+
+                            updateNetworkInfo()
+                        }
                     } catch (_: Exception) {
                     }
                 }
@@ -148,8 +177,19 @@ class DashboardViewModel : ViewModel() {
                         .putBoolean("is_stopping", true)
                         .apply()
 
+                    ServiceProvider.service?.let { service ->
+                        try {
+                            service.stopTunDevice()
+                        } catch (_: Exception) {}
+                        try {
+                            service.stop()
+                        } catch (_: Exception) {}
+                    }
+
+                    kotlinx.coroutines.delay(500)
+
                     ctx.stopService(Intent(ctx, com.github.kr328.clash.service.TunService::class.java))
-                    kotlinx.coroutines.delay(1000)
+                    kotlinx.coroutines.delay(500)
                     ctx.stopService(Intent(ctx, com.github.kr328.clash.service.ClashService::class.java))
                     ServiceProvider.unbind()
 
@@ -223,10 +263,82 @@ class DashboardViewModel : ViewModel() {
         }
     }
 
+    private fun updateNetworkInfo() {
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - lastNetworkUpdateTime < 60000) return
+        lastNetworkUpdateTime = currentTime
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val url = java.net.URL("https://ipapi.co/json/")
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.setRequestProperty("User-Agent", "Clash Ultra")
+
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                val json = kotlinx.serialization.json.Json.parseToJsonElement(response) as? kotlinx.serialization.json.JsonObject
+
+                val ip = (json?.get("ip") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "---"
+                val countryName = (json?.get("country_name") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "---"
+
+                ipAddress = ip
+                country = countryName
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun registerEventObserver() {
+        observer = object : IClashEventObserver.Stub() {
+            override fun onProcessEvent(event: ProcessEvent?) {}
+            override fun onLogEvent(event: com.github.kr328.clash.core.event.LogEvent?) {}
+            override fun onErrorEvent(event: com.github.kr328.clash.core.event.ErrorEvent?) {}
+            override fun onProfileChanged(event: com.github.kr328.clash.core.event.ProfileChangedEvent?) {}
+            override fun onProfileReloaded(event: com.github.kr328.clash.core.event.ProfileReloadEvent?) {}
+
+            override fun onSpeedEvent(event: SpeedEvent?) {
+                event?.let {
+                    downloadSpeed = it.down
+                    uploadSpeed = it.up
+                }
+            }
+
+            override fun onBandwidthEvent(event: BandwidthEvent?) {
+                event?.let {
+                    downloadTotal = it.total
+                    uploadTotal = 0
+                }
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ServiceProvider.service?.eventService?.registerEventObserver(
+                    observerId,
+                    observer,
+                    intArrayOf(Event.EVENT_SPEED, Event.EVENT_BANDWIDTH)
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun unregisterEventObserver() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                ServiceProvider.service?.eventService?.unregisterEventObserver(observerId)
+            } catch (_: Exception) {
+            }
+        }
+        observer = null
+    }
+
     override fun onCleared() {
         super.onCleared()
         isObserving = false
         context?.unregisterReceiver(profileChangeReceiver)
         profileChangeReceiver = null
+        unregisterEventObserver()
     }
 }

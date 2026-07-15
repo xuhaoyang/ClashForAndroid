@@ -31,6 +31,8 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         TUIC,
         COMPATIBLE,
         PASS,
+        PASS_RULE,
+        REJECT_DROP,
         UNKNOWN;
 
         override fun toString(): String {
@@ -55,6 +57,8 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                 TUIC -> "Tuic"
                 COMPATIBLE -> "Compatible"
                 PASS -> "Pass"
+                PASS_RULE -> "PassRule"
+                REJECT_DROP -> "RejectDrop"
                 UNKNOWN -> "Unknown"
             }
         }
@@ -81,6 +85,8 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
         private const val TYPE_TUIC = "Tuic"
         private const val TYPE_COMPATIBLE = "Compatible"
         private const val TYPE_PASS = "Pass"
+        private const val TYPE_PASS_RULE = "PassRule"
+        private const val TYPE_REJECT_DROP = "RejectDrop"
         private const val TYPE_UNKNOWN = "Unknown"
 
         fun fromRawProxy(rawProxy: RawProxyPacket): ProxyPacket {
@@ -117,6 +123,8 @@ data class ProxyPacket(val mode: String, val proxies: Map<Int, Proxy>): Parcelab
                     TYPE_TUIC -> Type.TUIC
                     TYPE_COMPATIBLE -> Type.COMPATIBLE
                     TYPE_PASS -> Type.PASS
+                    TYPE_PASS_RULE -> Type.PASS_RULE
+                    TYPE_REJECT_DROP -> Type.REJECT_DROP
                     TYPE_UNKNOWN -> Type.UNKNOWN
                     else -> {
                         com.github.kr328.clash.core.utils.Log.w("Unknown proxy type: $proxyType")

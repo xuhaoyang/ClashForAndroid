@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -192,8 +193,8 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
 
             if (!viewModel.isSniMode) {
                 item {
-                    ProfileCard(profileName = viewModel.activeProfileName)
-                }
+                ProfileCard(profileName = viewModel.activeProfileName, proxyName = viewModel.currentProxyName)
+            }
             }
 
             item {
@@ -244,7 +245,9 @@ fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long, isSni
                 color = if (isSniMode) Color(0xFFE0E7FF) else Color(0xFFDFFAE4)
             )
         } else {
-            CardDefaults.defaultColors()
+            CardDefaults.defaultColors(
+                color = Color(0xFFFFE0E0)
+            )
         }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -259,6 +262,20 @@ fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long, isSni
                         modifier = Modifier.size(170.dp),
                         imageVector = Icons.Rounded.CheckCircleOutline,
                         tint = if (isSniMode) Color(0xFF6366F1) else Color(0xFF36D167),
+                        contentDescription = null
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset(38.dp, 45.dp),
+                    contentAlignment = Alignment.BottomEnd
+                ) {
+                    Icon(
+                        modifier = Modifier.size(170.dp),
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        tint = Color(0xFFE53935),
                         contentDescription = null
                     )
                 }
@@ -436,7 +453,7 @@ fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit, enabled: Boole
 }
 
 @Composable
-fun ProfileCard(profileName: String) {
+fun ProfileCard(profileName: String, proxyName: String) {
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -455,7 +472,11 @@ fun ProfileCard(profileName: String) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (profileName.isNotEmpty()) {
-                        stringResource(id = R.string.clash_profiles_summary_selected).format(profileName)
+                        if (proxyName.isNotEmpty()) {
+                            "已激活 $profileName - $proxyName"
+                        } else {
+                            stringResource(id = R.string.clash_profiles_summary_selected).format(profileName)
+                        }
                     } else {
                         stringResource(id = R.string.clash_profiles_summary_unselected)
                     },

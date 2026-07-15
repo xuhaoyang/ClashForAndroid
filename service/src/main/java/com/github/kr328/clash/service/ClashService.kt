@@ -202,6 +202,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     override fun onCreate() {
         super.onCreate()
 
+        Log.i("ClashService.onCreate: enter")
+
         profileService = ClashProfileService(this, this)
 
         try {
@@ -215,8 +217,10 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             clash?.let {
                 puller = ClashEventPuller(it, this)
             }
+
+            Log.i("ClashService.onCreate: Clash core initialized")
         } catch (e: Exception) {
-            android.util.Log.e("ClashService", "Failed to initialize Clash core", e)
+            Log.e("ClashService.onCreate: Failed to initialize Clash core", e)
         }
 
         notification = ClashNotification(this)
@@ -231,11 +235,14 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         })
+
+        Log.i("ClashService.onCreate: completed")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
+        Log.i("ClashService.onStartCommand: enter, calling process.start()")
         clash?.process?.start()
 
         return START_NOT_STICKY
@@ -246,6 +253,14 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     override fun onDestroy() {
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {}
+
+        try {
+            notification.cancel()
+        } catch (_: Exception) {}
+
         clash?.process?.stop()
 
         executor.shutdown()
@@ -261,8 +276,10 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     override fun onProcessEvent(event: ProcessEvent?) {
+        Log.i("ClashService.onProcessEvent: event=$event")
         when (event!!) {
             ProcessEvent.STARTED -> {
+                Log.i("ClashService.onProcessEvent: STARTED, calling reloadProfile")
                 reloadProfile()
 
                 notification.show()
@@ -270,6 +287,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 eventService.recastEventRequirement()
             }
             ProcessEvent.STOPPED -> {
+                Log.i("ClashService.onProcessEvent: STOPPED, stopping self")
                 eventService.performSpeedEvent(SpeedEvent(0, 0))
                 eventService.performBandwidthEvent(BandwidthEvent(0))
 
@@ -284,25 +302,42 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     private fun reloadProfile() {
         executor.submit {
+            Log.i("ClashService.reloadProfile: enter")
             val active = profileService.queryActiveProfile()
 
             if (active == null) {
+                Log.w("ClashService.reloadProfile: no active profile, stopping core")
                 eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "No profile activated"))
                 clash?.process?.stop()
                 return@submit
             }
 
-            Log.i("Loading profile ${active.file}")
+            Log.i("ClashService.reloadProfile: loading profile ${active.file}")
 
             try {
+                val selectedProxies = profileService.queryProfileSelected(active.id)
+                Log.i("reloadProfile: active profile=${active.name}, id=${active.id}, selectedProxies size=${selectedProxies.size}")
+                for ((k, v) in selectedProxies) {
+                    Log.i("reloadProfile: selected proxy group=$k, selected=$v")
+                }
+
                 clash?.let {
                     val remove = it.loadProfile(
                         File(active.file),
-                        profileService.queryProfileSelected(active.id)
+                        selectedProxies
                     )
 
                     profileService.removeCurrentProfileProxy(remove)
                 }
+
+                val proxyInfo = if (selectedProxies.isEmpty()) "None (will use config defaults)" else selectedProxies.entries.joinToString(", ") { "${it.key}: ${it.value}" }
+                Log.i("Profile loaded: ${active.name}, selected proxies: $proxyInfo")
+                eventService.performLogEvent(
+                    LogEvent(
+                        LogEvent.Level.INFO,
+                        "Profile loaded: ${active.name}, selected proxies: $proxyInfo"
+                    )
+                )
 
                 notification.setProfile(active.name)
 

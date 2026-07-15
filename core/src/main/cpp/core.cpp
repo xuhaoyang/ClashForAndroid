@@ -181,6 +181,12 @@ JNI_OnLoad(JavaVM *vm, void *) {
     release_object_func = &release_jni_object_impl;
     free_string_func = &free_string_impl;
 
+    registerCallbacks(
+        reinterpret_cast<void*>(protect),
+        reinterpret_cast<void*>(resolve_process),
+        reinterpret_cast<void*>(release_object)
+    );
+
     return JNI_VERSION_1_6;
 }
 #else

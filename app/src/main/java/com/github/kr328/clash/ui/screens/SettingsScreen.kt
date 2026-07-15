@@ -165,16 +165,37 @@ fun SettingsScreen() {
         "bypass_private" to viewModel.bypassPrivateNetwork
     )
 
+    val showSubScreen = showAboutScreen || showOpenSourceScreen || showSniBypass || showAccessControl
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = stringResource(id = R.string.clash_settings),
-                largeTitle = stringResource(id = R.string.clash_settings),
-                scrollBehavior = scrollBehavior
-            )
+            if (!showSubScreen) {
+                TopAppBar(
+                    title = stringResource(id = R.string.clash_settings),
+                    largeTitle = stringResource(id = R.string.clash_settings),
+                    scrollBehavior = scrollBehavior
+                )
+            }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        if (showAboutScreen) {
+                AboutScreen(
+                    onBack = { showAboutScreen = false },
+                    onOpenSourceClick = { showAboutScreen = false; showOpenSourceScreen = true }
+                )
+            } else if (showOpenSourceScreen) {
+            OpenSourceScreen(
+                onBack = { showOpenSourceScreen = false; showAboutScreen = true }
+            )
+        } else if (showSniBypass) {
+            SniBypassScreen(
+                onBack = { showSniBypass = false }
+            )
+        } else if (showAccessControl) {
+            AccessControlScreen(
+                onBack = { showAccessControl = false }
+            )
+        } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -225,31 +246,6 @@ fun SettingsScreen() {
                 item {
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-            }
-
-            if (showAboutScreen) {
-                AboutScreen(
-                    onBack = { showAboutScreen = false },
-                    onOpenSourceClick = { showOpenSourceScreen = true }
-                )
-            }
-
-            if (showOpenSourceScreen) {
-                OpenSourceScreen(
-                    onBack = { showOpenSourceScreen = false }
-                )
-            }
-
-            if (showSniBypass) {
-                SniBypassScreen(
-                    onBack = { showSniBypass = false }
-                )
-            }
-
-            if (showAccessControl) {
-                AccessControlScreen(
-                    onBack = { showAccessControl = false }
-                )
             }
         }
     }
