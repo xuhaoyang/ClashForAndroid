@@ -34,7 +34,7 @@ open class GolangBuildTask : Exec() {
         val libPath = outputDir.resolve("libclash.so").absolutePath
         val headerPath = outputDir.resolve("libclash.h").absolutePath
 
-        commandLine = listOf("go".exe(), "build", "-buildmode=c-shared", "-o", libPath)
+        commandLine = listOf("go".exe(), "build", "-trimpath", "-ldflags", "-s -w", "-tags", "with_gvisor", "-buildmode=c-shared", "-o", libPath)
 
         super.exec()
 

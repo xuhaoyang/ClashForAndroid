@@ -1,5 +1,6 @@
 package com.github.kr328.clash.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,23 +17,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,12 +46,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.theme.ThemeController
 import com.github.kr328.clash.viewmodel.SettingsViewModel
 import com.github.kr328.clash.ui.screens.AccessControlScreen
+import com.github.kr328.clash.ui.screens.CustomHostsScreen
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -74,32 +74,29 @@ enum class SettingsType {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(paddingValues: androidx.compose.foundation.layout.PaddingValues) {
     val viewModel: SettingsViewModel = viewModel()
+    val context = LocalContext.current
     val isDarkMode = ThemeController.isDarkMode
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var showAccessControl by remember { mutableStateOf(false) }
-    var currentLanguage by remember {
-        mutableStateOf(
-            if (AppCompatDelegate.getApplicationLocales().isEmpty) "system"
-            else AppCompatDelegate.getApplicationLocales()[0]?.language ?: "system"
-        )
-    }
     val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(Unit) {
         viewModel.loadSettings()
+        AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.getEmptyLocaleList())
     }
 
     
 
-    var showSniBypass by remember { mutableStateOf(false) }
+    var showCustomHosts by remember { mutableStateOf(false) }
+
+    val versionName = remember { getAppVersionName(context) }
 
     val proxySettings = listOf(
         SettingsItem(
             title = stringResource(id = R.string.proxy_setting_vpn_setting_bypass_private_network),
             subtitle = stringResource(id = R.string.proxy_setting_vpn_setting_bypass_private_network_summary),
-            icon = Icons.Default.NetworkCheck,
+            icon = Icons.Default.Wifi,
             type = SettingsType.SWITCH,
             key = "bypass_private"
         ),
@@ -118,11 +115,11 @@ fun SettingsScreen() {
             onClick = { showAccessControl = true }
         ),
         SettingsItem(
-            title = stringResource(id = R.string.sni_bypass_title),
-            subtitle = stringResource(id = R.string.sni_bypass_summary),
-            icon = Icons.Default.Shield,
+            title = stringResource(id = R.string.custom_hosts_title),
+            subtitle = stringResource(id = R.string.custom_hosts_summary),
+            icon = Icons.Default.Edit,
             type = SettingsType.NAVIGATE,
-            onClick = { showSniBypass = true }
+            onClick = { showCustomHosts = true }
         ),
     )
 
@@ -133,17 +130,6 @@ fun SettingsScreen() {
             type = SettingsType.SWITCH,
             key = "dark_mode"
         ),
-        SettingsItem(
-            title = stringResource(id = R.string.language),
-            subtitle = when (currentLanguage) {
-                "zh" -> "中文"
-                "en" -> "English"
-                else -> "System"
-            },
-            icon = Icons.Default.Language,
-            type = SettingsType.NAVIGATE,
-            onClick = { showLanguageDialog = true }
-        ),
     )
 
     var showAboutScreen by remember { mutableStateOf(false) }
@@ -152,7 +138,7 @@ fun SettingsScreen() {
     val aboutSettings = listOf(
         SettingsItem(
             title = stringResource(id = R.string.about),
-            subtitle = "v1.0.0",
+            subtitle = "v$versionName",
             icon = Icons.Default.Security,
             type = SettingsType.NAVIGATE,
             onClick = { showAboutScreen = true }
@@ -165,9 +151,23 @@ fun SettingsScreen() {
         "bypass_private" to viewModel.bypassPrivateNetwork
     )
 
-    val showSubScreen = showAboutScreen || showOpenSourceScreen || showSniBypass || showAccessControl
+    val showSubScreen = showAboutScreen || showOpenSourceScreen || showCustomHosts || showAccessControl
+
+    BackHandler(enabled = showSubScreen) {
+        when {
+            showOpenSourceScreen -> {
+                showOpenSourceScreen = false
+                showAboutScreen = true
+            }
+            showAboutScreen -> showAboutScreen = false
+            showCustomHosts -> showCustomHosts = false
+            showAccessControl -> showAccessControl = false
+        }
+    }
 
     Scaffold(
+        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (!showSubScreen) {
                 TopAppBar(
@@ -187,9 +187,9 @@ fun SettingsScreen() {
             OpenSourceScreen(
                 onBack = { showOpenSourceScreen = false; showAboutScreen = true }
             )
-        } else if (showSniBypass) {
-            SniBypassScreen(
-                onBack = { showSniBypass = false }
+        } else if (showCustomHosts) {
+            CustomHostsScreen(
+                onBack = { showCustomHosts = false }
             )
         } else if (showAccessControl) {
             AccessControlScreen(
@@ -200,9 +200,12 @@ fun SettingsScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    bottom = 32.dp
+                )
             ) {
                 item {
                     SettingsGroup(
@@ -249,64 +252,6 @@ fun SettingsScreen() {
             }
         }
     }
-
-    if (showLanguageDialog) {
-        LanguageDialog(
-            currentLanguage = currentLanguage,
-            onSelect = { lang ->
-                currentLanguage = lang
-                when (lang) {
-                    "system" -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
-                    "zh" -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("zh"))
-                    "en" -> AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
-                }
-                showLanguageDialog = false
-            },
-            onDismiss = { showLanguageDialog = false }
-        )
-    }
-}
-
-@Composable
-fun LanguageDialog(
-    currentLanguage: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val options = listOf(
-        "system" to "System",
-        "zh" to "中文",
-        "en" to "English"
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(id = R.string.language)) },
-        text = {
-            Column {
-                options.forEach { (code, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = currentLanguage == code,
-                            onClick = { onSelect(code) }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = label)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(id = android.R.string.cancel))
-            }
-        }
-    )
 }
 
 @Composable
@@ -396,5 +341,14 @@ fun SettingsItemRow(
             }
             SettingsType.INFO -> {}
         }
+    }
+}
+
+private fun getAppVersionName(context: android.content.Context): String {
+    return try {
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        packageInfo?.versionName ?: "1.0.0"
+    } catch (e: Exception) {
+        "1.0.0"
     }
 }

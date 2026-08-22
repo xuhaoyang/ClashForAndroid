@@ -6,7 +6,9 @@ import com.github.kr328.clash.core.serialization.Parcels
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class BandwidthEvent(val total: Long): Parcelable {
+data class BandwidthEvent(val up: Long, val down: Long): Parcelable {
+    val total: Long get() = up + down
+
     override fun writeToParcel(parcel: Parcel, flags: Int) {
         Parcels.dump(serializer(), this, parcel)
     }
@@ -24,5 +26,4 @@ data class BandwidthEvent(val total: Long): Parcelable {
             return arrayOfNulls(size)
         }
     }
-
 }

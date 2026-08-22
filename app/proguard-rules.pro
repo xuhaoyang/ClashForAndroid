@@ -5,19 +5,68 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve line numbers for debugging stack traces
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep all classes with native methods (JNI)
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep Clash core JNI bridge class
+-keep class com.github.kr328.clash.core.** { *; }
 
--dontobfuscate
+# Keep AIDL-generated interfaces and stubs
+-keep class com.github.kr328.clash.aidl.** { *; }
+-keep class com.github.kr328.clash.callback.** { *; }
+-keep class com.github.kr328.clash.service.IClash* { *; }
+-keep class com.github.kr328.clash.service.IClash*Stub { *; }
+-keep class com.github.kr328.clash.core.event.** { *; }
+-keep class com.github.kr328.clash.core.model.** { *; }
+-keep class com.github.kr328.clash.service.data.** { *; }
+
+# Keep Room database entities and DAOs
+-keep class com.github.kr328.clash.service.data.ClashProfileEntity { *; }
+-keep class com.github.kr328.clash.service.data.ClashProfileProxyEntity { *; }
+-keep class com.github.kr328.clash.service.data.ClashProfileDao { *; }
+-keep class com.github.kr328.clash.service.data.ClashProfileProxyDao { *; }
+-keep class com.github.kr328.clash.service.data.ClashDatabase { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+
+# Keep kotlinx.serialization classes
+-keepattributes *Annotation*
+-keep class kotlinx.serialization.** { *; }
+-keep class **$$serializer { *; }
+-keepclassmembers class * {
+    @kotlinx.serialization.Serializable <fields>;
+}
+
+# Keep Service and Receiver classes (declared in manifest)
+-keep class com.github.kr328.clash.service.ClashService { *; }
+-keep class com.github.kr328.clash.service.TunService { *; }
+-keep class com.github.kr328.clash.ClashStartService { *; }
+-keep class com.github.kr328.clash.TileService { *; }
+-keep class com.github.kr328.clash.BootCompleteReceiver { *; }
+-keep class com.github.kr328.clash.MainActivity { *; }
+
+# Keep Miuix UI library
+-keep class top.yukonga.miuix.kmp.** { *; }
+
+# Keep Compose runtime metadata
+-keep class androidx.compose.** { *; }
+-dontwarn androidx.compose.**
+
+# Keep Material icons
+-keep class androidx.compose.material.icons.** { *; }
+
+# Don't warn about missing optional classes
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn javax.naming.**
+
+# Optimization passes
+-allowaccessmodification
+-mergeinterfacesaggressively

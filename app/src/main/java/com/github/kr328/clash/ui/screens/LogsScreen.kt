@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,15 +56,19 @@ fun mapLogLevel(level: String): LogLevelDisplay {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogsScreen() {
+fun LogsScreen(paddingValues: androidx.compose.foundation.layout.PaddingValues) {
     val viewModel: LogsViewModel = viewModel()
     val scrollBehavior = MiuixScrollBehavior()
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        viewModel.setContext(context)
         viewModel.startListening()
     }
 
     Scaffold(
+        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = stringResource(id = R.string.clash_logs),
@@ -83,9 +89,12 @@ fun LogsScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                bottom = 32.dp
+            )
         ) {
             items(viewModel.logs) { log ->
                 LogItemCard(log = log)

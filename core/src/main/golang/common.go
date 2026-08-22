@@ -104,14 +104,19 @@ func sideUpdateExternalProvider(p cp.Provider, bytes []byte) error {
 }
 
 func updateListeners() {
+	log.Infoln("[APP] updateListeners: enter, isRunning=%v", isRunning)
 	if !isRunning {
+		log.Infoln("[APP] updateListeners: not running, skipping")
 		return
 	}
 	if currentConfig == nil {
+		log.Warnln("[APP] updateListeners: currentConfig is nil, skipping")
 		return
 	}
 	listeners := currentConfig.Listeners
 	general := currentConfig.General
+	log.Infoln("[APP] updateListeners: mode=%s, mixedPort=%d, socksPort=%d, port=%d",
+		general.Mode, general.MixedPort, general.SocksPort, general.Port)
 	listener.PatchInboundListeners(listeners, tunnel.Tunnel, true)
 
 	allowLan := general.AllowLan
@@ -133,6 +138,7 @@ func updateListeners() {
 	if !features.Android {
 		listener.ReCreateTun(general.Tun, tunnel.Tunnel)
 	}
+	log.Infoln("[APP] updateListeners: completed")
 }
 
 func stopListeners() {
@@ -140,6 +146,11 @@ func stopListeners() {
 }
 
 func patchSelectGroup(mapping map[string]string) {
+	log.Infoln("[APP] patchSelectGroup: enter, mapping has %d entries", len(mapping))
+	for name, sel := range mapping {
+		log.Infoln("[APP] patchSelectGroup: mapping[%s] = %s", name, sel)
+	}
+	successCount := 0
 	for name, proxy := range tunnel.AllProxies() {
 		outbound, ok := proxy.(*adapter.Proxy)
 		if !ok {
@@ -156,13 +167,17 @@ func patchSelectGroup(mapping map[string]string) {
 			continue
 		}
 
+		log.Infoln("[APP] patchSelectGroup: setting group %s -> %s", name, selected)
 		selector.ForceSet(selected)
+		log.Infoln("[APP] patchSelectGroup: success %s -> %s", name, selected)
+		successCount++
 	}
+	log.Infoln("[APP] patchSelectGroup: completed, %d groups successfully patched", successCount)
 }
 
 func defaultSetupParams() *SetupParams {
 	return &SetupParams{
-		TestURL:     "https://www.gstatic.com/generate_204",
+		TestURL:     "https://cp.cloudflare.com/generate_204",
 		SelectedMap: map[string]string{},
 	}
 }
@@ -243,17 +258,18 @@ func applyConfig(params *SetupParams) error {
 	defer runLock.Unlock()
 	var err error
 	constant.DefaultTestURL = params.TestURL
-	
+	log.Infoln("[APP] applyConfig: enter, testUrl=%s", params.TestURL)
+
 	configPath := filepath.Join(constant.Path.HomeDir(), "config.yaml")
 	log.Infoln("[APP] applyConfig: Reading config from:", configPath)
-	
+
 	fileInfo, statErr := os.Stat(configPath)
 	if statErr != nil {
 		log.Infoln("[APP] applyConfig: Config file not found:", statErr.Error())
 	} else {
 		log.Infoln("[APP] applyConfig: Config file exists, size:", fileInfo.Size())
 	}
-	
+
 	buf, readErr := os.ReadFile(configPath)
 	if readErr != nil {
 		log.Errorln("[APP] applyConfig: Failed to read config file:", readErr.Error())
@@ -263,9 +279,9 @@ func applyConfig(params *SetupParams) error {
 		updateListeners()
 		return readErr
 	}
-	
+
 	log.Infoln("[APP] applyConfig: Config content preview (first 500 chars):", string(buf[:min(len(buf), 500)]))
-	
+
 	currentConfig, err = executor.ParseWithBytes(buf)
 	if err != nil {
 		log.Errorln("[APP] applyConfig: Failed to parse config:", err.Error())
@@ -286,19 +302,23 @@ func applyConfig(params *SetupParams) error {
 				log.Warnln("[APP] applyConfig: No proxies in config")
 			}
 			if currentConfig.General != nil {
-				log.Infoln("[APP] applyConfig: Mode:", currentConfig.General.Mode)
+				log.Infoln("[APP] applyConfig: Mode:", currentConfig.General.Mode,
+					", MixedPort:", currentConfig.General.MixedPort,
+					", SocksPort:", currentConfig.General.SocksPort,
+					", Port:", currentConfig.General.Port)
 			}
 		}
 	}
-	
+
+	log.Infoln("[APP] applyConfig: calling hub.ApplyConfig")
 	hub.ApplyConfig(currentConfig)
-	
+
 	allProxies := tunnel.AllProxies()
 	if len(allProxies) > 0 {
 		log.Infoln("[APP] applyConfig: After ApplyConfig - has", len(allProxies), "proxies")
 		i := 0
 		for name := range allProxies {
-			if i < 5 {
+			if i < 10 {
 				log.Infoln("[APP] applyConfig: Proxy", i, ":", name)
 			}
 			i++
@@ -306,9 +326,14 @@ func applyConfig(params *SetupParams) error {
 	} else {
 		log.Warnln("[APP] applyConfig: After ApplyConfig - no proxies")
 	}
-	
+
+	log.Infoln("[APP] applyConfig: calling patchSelectGroup with %d selected proxies", len(params.SelectedMap))
 	patchSelectGroup(params.SelectedMap)
+
+	log.Infoln("[APP] applyConfig: calling updateListeners")
 	updateListeners()
+
+	log.Infoln("[APP] applyConfig: completed, mode=%s", tunnel.Mode().String())
 	return err
 }
 

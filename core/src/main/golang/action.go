@@ -111,6 +111,22 @@ func handleAction(action *Action, result ActionResult) {
 		result.success(handleResetConnections())
 		return
 	case getConfigMethod:
+		if action.Data == nil {
+			configResult := map[string]interface{}{
+				"mode":        "direct",
+				"mixed-port":  0,
+				"allow-lan":   false,
+				"ipv6":        false,
+			}
+			if currentConfig != nil && currentConfig.General != nil {
+				configResult["mode"] = currentConfig.General.Mode.String()
+				configResult["mixed-port"] = currentConfig.General.MixedPort
+				configResult["allow-lan"] = currentConfig.General.AllowLan
+				configResult["ipv6"] = currentConfig.General.IPv6
+			}
+			result.success(configResult)
+			return
+		}
 		path := action.Data.(string)
 		config, err := handleGetConfig(path)
 		if err != nil {

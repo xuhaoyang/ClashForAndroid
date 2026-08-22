@@ -33,6 +33,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
     val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = "关于",

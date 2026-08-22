@@ -19,6 +19,7 @@ class ClashNotification(private val context: Service) {
 
     private val handler = Handler()
     private var showing = false
+    private var foregroundStarted = false
 
     private val baseBuilder = NotificationCompat.Builder(context, CLASH_STATUS_NOTIFICATION_CHANNEL)
         .setSmallIcon(R.drawable.ic_notification_icon)
@@ -30,12 +31,11 @@ class ClashNotification(private val context: Service) {
             PendingIntent.getActivity(
                 context,
                 CLASH_STATUS_NOTIFICATION_ID,
-                Intent().setComponent(
-                    ComponentName.createRelative(
-                        context,
-                        MAIN_ACTIVITY_NAME
-                    )
-                ),
+                Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    component = ComponentName.createRelative(context, MAIN_ACTIVITY_NAME)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                },
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 } else {
@@ -76,6 +76,7 @@ class ClashNotification(private val context: Service) {
                 context.stopForeground(true)
 
             showing = false
+            foregroundStarted = false
         }
     }
 
@@ -106,11 +107,26 @@ class ClashNotification(private val context: Service) {
 
     private fun update() {
         if (showing) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val serviceType = getServiceForegroundType()
-                context.startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification(), serviceType)
+            val notification = createNotification()
+            if (!foregroundStarted) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val serviceType = getServiceForegroundType()
+                        context.startForeground(CLASH_STATUS_NOTIFICATION_ID, notification, serviceType)
+                    } else {
+                        context.startForeground(CLASH_STATUS_NOTIFICATION_ID, notification)
+                    }
+                    foregroundStarted = true
+                } catch (e: Exception) {
+                    android.util.Log.e("ClashNotification", "startForeground failed", e)
+                }
             } else {
-                context.startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification())
+                try {
+                    NotificationManagerCompat.from(context)
+                        .notify(CLASH_STATUS_NOTIFICATION_ID, notification)
+                } catch (e: Exception) {
+                    android.util.Log.w("ClashNotification", "update notification failed", e)
+                }
             }
         }
     }

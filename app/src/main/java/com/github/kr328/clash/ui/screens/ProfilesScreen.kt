@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,7 +72,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfilesScreen() {
+fun ProfilesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValues) {
     val viewModel: ProfilesViewModel = viewModel()
     val context = LocalContext.current
     var showAddDialog by remember { mutableStateOf(false) }
@@ -89,6 +90,8 @@ fun ProfilesScreen() {
     }
 
     Scaffold(
+        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = stringResource(id = R.string.clash_profiles),
@@ -140,10 +143,13 @@ fun ProfilesScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    bottom = 100.dp
+                ),
                 content = {
                     items(viewModel.profiles) { profile ->
                         ProfileCard(
@@ -166,10 +172,6 @@ fun ProfilesScreen() {
                             },
                             onRefresh = { viewModel.refreshProfile(context, profile) }
                         )
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(80.dp))
                     }
                 }
             )

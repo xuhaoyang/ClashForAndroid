@@ -25,6 +25,7 @@ interface IClashService {
     void start();
     void stop();
     void setMode(String mode);
+    void setIPv6Enabled(boolean enabled);
 
     // Query
     ProxyPacket queryAllProxies();

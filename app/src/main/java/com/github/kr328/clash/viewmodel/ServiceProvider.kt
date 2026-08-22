@@ -29,6 +29,22 @@ object ServiceProvider {
 
     private var serviceConnection: ServiceConnection? = null
     private var boundContext: Context? = null
+    private val connectionListeners = mutableListOf<(Boolean) -> Unit>()
+
+    fun addConnectionListener(listener: (Boolean) -> Unit) {
+        connectionListeners.add(listener)
+        if (isConnected) {
+            listener(true)
+        }
+    }
+
+    fun removeConnectionListener(listener: (Boolean) -> Unit) {
+        connectionListeners.remove(listener)
+    }
+
+    private fun notifyConnectionChanged(connected: Boolean) {
+        connectionListeners.forEach { it(connected) }
+    }
 
     fun bind(context: Context) {
         if (serviceConnection != null) return
@@ -44,11 +60,13 @@ object ServiceProvider {
                 isConnected = true
                 isBinding = false
                 connectionError = null
+                notifyConnectionChanged(true)
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
                 service = null
                 isConnected = false
+                notifyConnectionChanged(false)
             }
 
             override fun onBindingDied(name: ComponentName?) {
@@ -56,6 +74,7 @@ object ServiceProvider {
                 isConnected = false
                 isBinding = false
                 connectionError = "Binding died"
+                notifyConnectionChanged(false)
             }
 
             override fun onNullBinding(name: ComponentName?) {
@@ -63,6 +82,7 @@ object ServiceProvider {
                 isConnected = false
                 isBinding = false
                 connectionError = "Null binding - service returned null binder"
+                notifyConnectionChanged(false)
             }
         }
 
@@ -92,6 +112,7 @@ object ServiceProvider {
             isBinding = false
             connectionError = null
             boundContext = null
+            notifyConnectionChanged(false)
         }
     }
 }

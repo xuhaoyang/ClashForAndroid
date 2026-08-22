@@ -55,8 +55,18 @@ class TileService : TileService() {
     override fun onCreate() {
         super.onCreate()
 
-        registerReceiver(clashStatusReceiver,
-            IntentFilter(Constants.CLASH_PROCESS_BROADCAST_ACTION))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(
+                clashStatusReceiver,
+                IntentFilter(Constants.CLASH_PROCESS_BROADCAST_ACTION),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            registerReceiver(
+                clashStatusReceiver,
+                IntentFilter(Constants.CLASH_PROCESS_BROADCAST_ACTION)
+            )
+        }
     }
 
     override fun onDestroy() {

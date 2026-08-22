@@ -48,15 +48,19 @@ func handleInitClash(paramsString string) bool {
 	version = params.Version
 	constant.SetHomeDir(params.HomeDir)
 	isInit = true
+	log.Infoln("[APP] handleInitClash: completed, isInit=%v, homeDir=%s", isInit, params.HomeDir)
 	return isInit
 }
 
 func handleStartListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
+	log.Infoln("[APP] handleStartListener: enter, isRunning=%v", isRunning)
 	isRunning = true
+	log.Infoln("[APP] handleStartListener: calling updateListeners")
 	updateListeners()
 	resolver.ResetConnection()
+	log.Infoln("[APP] handleStartListener: listener started, mode=%s", tunnel.Mode().String())
 	return true
 }
 
@@ -184,27 +188,39 @@ func handleChangeProxy(data string, fn func(string string)) {
 		var params = &ChangeProxyParams{}
 		err := json.Unmarshal([]byte(data), params)
 		if err != nil {
+			logError("handleChangeProxy: unmarshal failed: %v, data: %s", err, data)
 			fn(err.Error())
 			return
 		}
 		groupName := *params.GroupName
 		proxyName := *params.ProxyName
+		log.Infoln("[APP] handleChangeProxy: group=%s, proxy=%s", groupName, proxyName)
+
 		proxies := tunnel.AllProxies()
 		group, ok := proxies[groupName]
 		if !ok {
+			log.Errorln("[APP] handleChangeProxy: group not found: %s", groupName)
 			fn("Not found group")
 			return
 		}
 		adapterProxy := group.(*adapter.Proxy)
 		selector, ok := adapterProxy.ProxyAdapter.(outboundgroup.SelectAble)
 		if !ok {
+			log.Errorln("[APP] handleChangeProxy: group is not selectable: %s", groupName)
 			fn("Group is not selectable")
 			return
 		}
 		if proxyName == "" {
+			log.Infoln("[APP] handleChangeProxy: ForceSet empty proxy")
 			selector.ForceSet(proxyName)
 		} else {
+			log.Infoln("[APP] handleChangeProxy: Set proxy %s in group %s", proxyName, groupName)
 			err = selector.Set(proxyName)
+			if err != nil {
+				log.Errorln("[APP] handleChangeProxy: Set failed: %v", err)
+			} else {
+				log.Infoln("[APP] handleChangeProxy: Set succeeded")
+			}
 		}
 		if err != nil {
 			fn(err.Error())
@@ -279,12 +295,16 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 		var params = &TestDelayParams{}
 		err := json.Unmarshal([]byte(paramsString), params)
 		if err != nil {
+			logError("handleAsyncTestDelay: unmarshal params failed: %v, params: %s", err, paramsString)
 			fn("")
 			return false, nil
 		}
 
+		log.Infoln("[DelayTest] Starting test for proxy: %s, url: %s, timeout: %dms", params.ProxyName, params.TestUrl, params.Timeout)
+
 		expectedStatus, err := utils.NewUnsignedRanges[uint16]("")
 		if err != nil {
+			logError("handleAsyncTestDelay: NewUnsignedRanges failed: %v", err)
 			fn("")
 			return false, nil
 		}
@@ -300,11 +320,21 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 		}
 
 		if proxy == nil {
+			log.Warnln("[DelayTest] Proxy not found: %s, available proxies: %d", params.ProxyName, len(proxies))
+			i := 0
+			for name := range proxies {
+				if i < 10 {
+					log.Infoln("[DelayTest] Available proxy: %s", name)
+				}
+				i++
+			}
 			delayData.Value = -1
 			data, _ := json.Marshal(delayData)
 			fn(string(data))
 			return false, nil
 		}
+
+		log.Infoln("[DelayTest] Proxy found: %s, type: %s", params.ProxyName, proxy.Type())
 
 		testUrl := constant.DefaultTestURL
 
@@ -312,13 +342,19 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 			testUrl = params.TestUrl
 		}
 		delayData.Url = testUrl
+
+		log.Infoln("[DelayTest] Calling URLTest for %s with url %s", params.ProxyName, testUrl)
+
 		delay, err := proxy.URLTest(ctx, testUrl, expectedStatus)
 		if err != nil || delay == 0 {
+			log.Warnln("[DelayTest] Test failed for %s: delay=%d, err=%v", params.ProxyName, delay, err)
 			delayData.Value = -1
 			data, _ := json.Marshal(delayData)
 			fn(string(data))
 			return false, nil
 		}
+
+		log.Infoln("[DelayTest] Test succeeded for %s: %dms", params.ProxyName, delay)
 
 		delayData.Value = int32(delay)
 		data, _ := json.Marshal(delayData)

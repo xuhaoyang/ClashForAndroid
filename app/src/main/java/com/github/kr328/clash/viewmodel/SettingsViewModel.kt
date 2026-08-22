@@ -47,6 +47,7 @@ class SettingsViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 ServiceProvider.service?.settingService?.setIPv6Enabled(enabled)
+                ServiceProvider.service?.setIPv6Enabled(enabled)
             } catch (_: Exception) {
             }
         }

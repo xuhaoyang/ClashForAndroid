@@ -133,10 +133,17 @@
     <string name="sni_bypass_title">SNI绕过</string>
     <string name="sni_bypass_enable">启用SNI绕过</string>
     <string name="sni_bypass_summary">通过修改系统hosts绕过SNI检测</string>
+    <string name="sni_bypass_summary_new">使用直连模式+内置hosts绕过SNI，无需ROOT权限</string>
     <string name="sni_bypass_no_root">需要ROOT权限</string>
     <string name="sni_bypass_settings">SNI设置</string>
     <string name="sni_bypass_update_rules">更新上游规则</string>
     <string name="sni_bypass_update_summary">已加载%d条规则</string>
+    <string name="sni_bypass_update_success">规则更新成功</string>
+    <string name="sni_bypass_update_failed">更新失败：%s</string>
+    <string name="sni_bypass_rules_source">来源：Cealing-Host (GitHub)</string>
+    <string name="sni_bypass_custom_hosts">自定义Hosts</string>
+    <string name="sni_bypass_custom_hosts_summary">添加自定义hosts条目</string>
+    <string name="sni_bypass_custom_hosts_hint">格式：IP地址 域名\n\n示例：\n1.2.3.4 example.com\n5.6.7.8 test.org\n\n注意：更新上游规则可能会覆盖自定义hosts</string>
     <string name="sni_bypass_rules_version">规则版本</string>
     <string name="sni_bypass_no_rules">未下载规则</string>
     <string name="sni_bypass_info">关于SNI绕过</string>
@@ -144,6 +151,20 @@
     <string name="sni_bypass_updating">正在更新规则...</string>
     <string name="sni_bypass_error">更新错误</string>
     <string name="sni_bypass_running">使用SNI绕过模式中</string>
+    <string name="sni_bypass_warning">重要提示</string>
+    <string name="sni_bypass_warning_description">更新上游规则可能会覆盖您的自定义hosts条目，更新后可能需要重新添加。</string>
+    <string name="sni_bypass_global">全局SNI绕过</string>
+    <string name="sni_bypass_global_enable">启用全局SNI绕过</string>
+    <string name="sni_bypass_global_summary">需要Magisk/KernelSU模块，无需启动代理即可全局生效</string>
+    <string name="sni_bypass_global_select_method">请选择您的ROOT方式：</string>
+    <string name="sni_bypass_global_notice">此功能无需启动代理即可全局生效。模块将生成到外部存储，请在Magisk/KernelSU管理器中安装。</string>
     <string name="force_restart_core">强制重启核心</string>
     <string name="force_restart_confirm">确定要强制重启Clash核心吗？\n\n不推荐在正常使用时使用此功能。</string>
+
+    <string name="custom_hosts_title">自定义 Hosts</string>
+    <string name="custom_hosts_summary">添加自定义hosts条目进行DNS覆盖</string>
+    <string name="custom_hosts_input">Hosts 内容</string>
+    <string name="custom_hosts_hint">在此输入hosts条目...</string>
+    <string name="custom_hosts_format_title">格式说明</string>
+    <string name="custom_hosts_format_desc">格式：IP地址 域名\n\n示例：\n1.2.3.4 example.com\n5.6.7.8 test.org\n\n以#开头的行视为注释。</string>
 </resources>

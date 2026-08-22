@@ -4,15 +4,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kr328.clash.callback.IUrlTestCallback
+import com.github.kr328.clash.core.event.ProcessEvent
 import com.github.kr328.clash.core.model.ProxyPacket
 import com.github.kr328.clash.core.model.RawProxyPacket
 import com.github.kr328.clash.service.Constants
+import com.github.kr328.clash.utils.ServiceUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -39,9 +42,16 @@ class ProxiesViewModel : ViewModel() {
     var proxyNameToInfo by mutableStateOf<Map<String, ProxyPacket.Proxy>>(emptyMap())
         private set
 
+    var isServiceConnected by mutableStateOf(false)
+        private set
+
+    var isLoading by mutableStateOf(true)
+        private set
+
     private var isObserving = false
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
+    private var connectionListener: ((Boolean) -> Unit)? = null
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
@@ -50,6 +60,7 @@ class ProxiesViewModel : ViewModel() {
     fun loadProxies(forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                isLoading = true
                 if (!forceRefresh) {
                     val cached = ServiceProvider.cachedProxyPacket
                     if (cached != null) {
@@ -80,6 +91,8 @@ class ProxiesViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ProxiesViewModel", "Failed to load proxies", e)
+            } finally {
+                isLoading = false
             }
         }
     }
@@ -87,21 +100,36 @@ class ProxiesViewModel : ViewModel() {
     fun startObserving() {
         if (isObserving) return
         isObserving = true
-        observeService()
         registerProfileChangeReceiver()
+        observeServiceConnection()
+        observeService()
+    }
+
+    private fun observeServiceConnection() {
+        val listener: (Boolean) -> Unit = { connected ->
+            isServiceConnected = connected
+            if (connected) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    loadProxies(true)
+                }
+            }
+        }
+        ServiceProvider.addConnectionListener(listener)
+        connectionListener = listener
+        isServiceConnected = ServiceProvider.isConnected
     }
 
     private fun observeService() {
         viewModelScope.launch(Dispatchers.IO) {
-            // Initial load
             if (ServiceProvider.isConnected) {
                 loadProxies(true)
             }
-            // Poll less frequently - every 10 seconds
             while (isObserving) {
-                kotlinx.coroutines.delay(10000)
+                kotlinx.coroutines.delay(30000)
                 if (ServiceProvider.isConnected) {
+                    val currentDelays = proxyDelays
                     loadProxies()
+                    proxyDelays = currentDelays
                 }
             }
         }
@@ -129,6 +157,8 @@ class ProxiesViewModel : ViewModel() {
         isObserving = false
         context?.unregisterReceiver(profileChangeReceiver)
         profileChangeReceiver = null
+        connectionListener?.let { ServiceProvider.removeConnectionListener(it) }
+        connectionListener = null
     }
 
     fun selectGroup(index: Int) {
@@ -137,9 +167,9 @@ class ProxiesViewModel : ViewModel() {
 
     fun selectProxy(groupName: String, proxyName: String) {
         android.util.Log.i("ProxiesViewModel", "selectProxy called: group=$groupName, proxy=$proxyName")
-        
+
         val proxyId = proxyPacket?.proxies?.entries?.find { it.value.name == proxyName }?.key
-        
+
         if (proxyId != null) {
             val updatedGroups = proxyGroups.map { group ->
                 if (group.name == groupName) {
@@ -149,7 +179,7 @@ class ProxiesViewModel : ViewModel() {
                 }
             }
             proxyGroups = updatedGroups
-            
+
             proxyPacket?.let { packet ->
                 val updatedProxies = packet.proxies.toMutableMap()
                 val groupEntry = updatedProxies.entries.find { it.value.name == groupName }
@@ -159,7 +189,7 @@ class ProxiesViewModel : ViewModel() {
                 }
             }
         }
-        
+
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (ServiceProvider.isConnected) {
@@ -170,23 +200,86 @@ class ProxiesViewModel : ViewModel() {
                     } ?: android.util.Log.w("ProxiesViewModel", "Service is null")
                 } else {
                     android.util.Log.w("ProxiesViewModel", "Service is not connected")
+                    showToast("服务未连接，无法选择代理")
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ProxiesViewModel", "selectProxy failed", e)
+                showToast("选择代理失败: ${e.message}")
             }
         }
     }
 
     fun testUrl(proxies: List<String>) {
         if (isTesting) return
+        val filteredProxies = proxies.filter {
+            it != "DIRECT" && it != "REJECT" && it != "PASS" &&
+                    it != "REJECT-DROP" && it != "COMPATIBLE" &&
+                    !it.startsWith("pre_")
+        }
+        if (filteredProxies.isEmpty()) {
+            showToast("没有可测试的代理")
+            return
+        }
         isTesting = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                android.util.Log.i("ProxiesViewModel", "Starting URL test for ${proxies.size} proxies")
+                android.util.Log.i("ProxiesViewModel", "Starting URL test for ${filteredProxies.size} proxies (filtered from ${proxies.size})")
+
+                if (!ServiceProvider.isConnected) {
+                    val msg = "无法连接到核心服务"
+                    android.util.Log.e("ProxiesViewModel", "URL test failed: $msg")
+                    showToast("延迟测试失败: $msg")
+                    isTesting = false
+                    return@launch
+                }
+
                 ServiceProvider.service?.let { service ->
-                    val latch = java.util.concurrent.CountDownLatch(proxies.size)
-                    service.startUrlTest(proxies.toTypedArray(), object : IUrlTestCallback.Stub() {
+                    // Check if core is running, if not try to start it
+                    val status = service.currentProcessStatus
+                    android.util.Log.i("ProxiesViewModel", "Core status: $status")
+                    if (status != ProcessEvent.STARTED) {
+                        android.util.Log.i("ProxiesViewModel", "Core not running, attempting to start")
+                        try {
+                            service.start()
+                            // Wait for core to start
+                            var waitCount = 0
+                            while (waitCount < 30) {
+                                kotlinx.coroutines.delay(500)
+                                val newStatus = service.currentProcessStatus
+                                if (newStatus == ProcessEvent.STARTED) {
+                                    android.util.Log.i("ProxiesViewModel", "Core started successfully")
+                                    break
+                                }
+                                waitCount++
+                            }
+                            // Wait a bit more for profile to load
+                            kotlinx.coroutines.delay(3000)
+                        } catch (e: Exception) {
+                            android.util.Log.e("ProxiesViewModel", "Failed to start core for URL test", e)
+                            showToast("延迟测试失败: 无法启动核心 - ${e.message}")
+                            isTesting = false
+                            return@launch
+                        }
+                    }
+
+                    // Verify proxies are loaded
+                    val jsonStr = service.queryProxiesJson()
+                    if (jsonStr.isEmpty() || jsonStr == "{}") {
+                        val msg = "核心未加载任何代理配置"
+                        android.util.Log.e("ProxiesViewModel", "URL test failed: $msg")
+                        showToast("延迟测试失败: $msg")
+                        isTesting = false
+                        return@launch
+                    }
+
+                    val latch = java.util.concurrent.CountDownLatch(filteredProxies.size)
+                    val results = mutableMapOf<String, Long>()
+                    var hasResult = false
+
+                    service.startUrlTest(filteredProxies.toTypedArray(), object : IUrlTestCallback.Stub() {
                         override fun onResult(proxy: String, delay: Long) {
+                            hasResult = true
+                            results[proxy] = delay
                             val newDelays = proxyDelays.toMutableMap()
                             newDelays[proxy] = delay
                             proxyDelays = newDelays
@@ -194,12 +287,43 @@ class ProxiesViewModel : ViewModel() {
                             latch.countDown()
                         }
                     })
-                    latch.await(60, java.util.concurrent.TimeUnit.SECONDS)
+
+                    // Wait with timeout
+                    val completed = latch.await(60, java.util.concurrent.TimeUnit.SECONDS)
+
+                    if (!hasResult) {
+                        val msg = if (!completed) "延迟测试超时（60秒）" else "延迟测试无结果返回"
+                        android.util.Log.e("ProxiesViewModel", "URL test failed: $msg")
+                        showToast("延迟测试失败: $msg")
+                    } else if (!completed) {
+                        android.util.Log.w("ProxiesViewModel", "URL test partially completed")
+                        showToast("延迟测试部分完成（超时）")
+                    } else {
+                        // Report failed proxies (delay <= 0 means failed)
+                        val failedProxies = results.filter { it.value <= 0 }.keys
+                        if (failedProxies.isNotEmpty()) {
+                            android.util.Log.w("ProxiesViewModel", "URL test failed for proxies: $failedProxies")
+                            showToast("部分代理测试失败: ${failedProxies.size}/${filteredProxies.size} 个节点不可用")
+                        }
+                    }
+                } ?: run {
+                    val msg = "服务不可用"
+                    android.util.Log.e("ProxiesViewModel", "URL test failed: $msg")
+                    showToast("延迟测试失败: $msg")
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ProxiesViewModel", "URL test failed", e)
+                showToast("延迟测试失败: ${e.message}")
             }
             isTesting = false
+        }
+    }
+
+    private fun showToast(message: String) {
+        context?.let { ctx ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 

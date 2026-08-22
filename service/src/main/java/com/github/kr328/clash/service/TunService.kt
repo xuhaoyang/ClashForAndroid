@@ -12,17 +12,20 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.event.*
 import com.github.kr328.clash.core.utils.Log
 import com.github.kr328.clash.service.net.DefaultNetworkObserver
+import kotlin.concurrent.thread
 
 class TunService : VpnService(), IClashEventObserver {
     companion object {
-        // from https://github.com/shadowsocks/shadowsocks-android/blob/master/core/src/main/java/com/github/shadowsocks/bg/VpnService.kt
         private const val VPN_MTU = 1500
-        private const val PRIVATE_VLAN_DNS = "172.19.0.2" // sync with tun/tun.go/dnsServerAddress
+        private const val PRIVATE_VLAN_DNS = "172.19.0.2"
         private const val PRIVATE_VLAN4_CLIENT = "172.19.0.1"
         private const val PRIVATE_VLAN6_CLIENT = "fdfe:dcba:9876::1"
+        private const val CLASH_STATUS_NOTIFICATION_ID = 413
+        private const val FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
     }
 
     private var start = true
+    private var isTunStarted = false
     private lateinit var fileDescriptor: ParcelFileDescriptor
     private lateinit var clash: IClashService
     private lateinit var defaultNetworkObserver: DefaultNetworkObserver
@@ -46,7 +49,7 @@ class TunService : VpnService(), IClashEventObserver {
                 clash.eventService.registerEventObserver(
                     TunService::class.java.simpleName,
                     this@TunService,
-                    intArrayOf()
+                    intArrayOf(Event.EVENT_BANDWIDTH, Event.EVENT_LOG)
                 )
                 Log.i("TunService.onServiceConnected: event observer registered")
             } catch (e: Exception) {
@@ -71,6 +74,14 @@ class TunService : VpnService(), IClashEventObserver {
         super.onCreate()
 
         Log.i("TunService.onCreate: enter")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification(), FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(CLASH_STATUS_NOTIFICATION_ID, createNotification())
+        }
+
+        Log.i("TunService.onCreate: foreground service started immediately")
 
         if (prepare(this) != null) {
             Log.w("TunService.onCreate: VPN prepare failed, stopping")
@@ -105,23 +116,14 @@ class TunService : VpnService(), IClashEventObserver {
         }
 
         defaultNetworkObserver.register()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            // FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
-            startForeground(1, createNotification(), 1)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1, createNotification())
-        }
-
-        Log.i("TunService.onCreate: foreground service started")
     }
 
     private fun createNotification(): android.app.Notification {
-        val channelId = "tun_vpn_channel"
+        val channelId = "clash_status_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = android.app.NotificationChannel(
                 channelId,
-                "TUN VPN",
+                "Clash Status",
                 android.app.NotificationManager.IMPORTANCE_MIN
             )
             getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(channel)
@@ -131,6 +133,7 @@ class TunService : VpnService(), IClashEventObserver {
             .setSmallIcon(R.drawable.ic_notification_icon)
             .setContentTitle(getString(R.string.launch_name))
             .setContentText(getString(R.string.clash_service_vpn_mode))
+            .setOngoing(true)
             .build()
     }
 
@@ -141,29 +144,37 @@ class TunService : VpnService(), IClashEventObserver {
     }
 
     override fun onDestroy() {
+        Log.i("TunService.onDestroy: enter")
+
+        isTunStarted = false
+
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {}
-
-        try {
-            clash.stopTunDevice()
-        } catch (_: Exception) {}
-
-        try {
-            fileDescriptor.close()
-        } catch (_: Exception) {}
-
-        try {
-            clash.eventService.unregisterEventObserver(TunService::class.java.simpleName)
-        } catch (_: Exception) {}
-
-        try {
-            unbindService(connection)
         } catch (_: Exception) {}
 
         defaultNetworkObserver.unregister()
 
         Clash.protectCallback = null
+
+        val wasBound = this::clash.isInitialized
+
+        if (wasBound) {
+            try {
+                clash.eventService.unregisterEventObserver(TunService::class.java.simpleName)
+            } catch (_: Exception) {}
+
+            try {
+                unbindService(connection)
+            } catch (_: Exception) {}
+        }
+
+        thread(start = true) {
+            try {
+                if (this::fileDescriptor.isInitialized) {
+                    fileDescriptor.close()
+                }
+            } catch (_: Exception) {}
+        }
 
         super.onDestroy()
     }
@@ -190,18 +201,26 @@ class TunService : VpnService(), IClashEventObserver {
                 }
             }
             ProcessEvent.STARTED -> {
-                Log.i("TunService.onProcessEvent: STARTED, calling startTunDevice")
-                start = false
-                try {
-                    clash.startTunDevice(fileDescriptor, VPN_MTU)
-                    Log.i("TunService.onProcessEvent: startTunDevice called successfully")
-                } catch (e: Exception) {
-                    Log.e("TunService.onProcessEvent: startTunDevice failed", e)
-                }
+                Log.i("TunService.onProcessEvent: STARTED, waiting for profile reload before starting TUN")
             }
             else -> {
                 Log.i("TunService.onProcessEvent: unhandled event=$event")
             }
+        }
+    }
+
+    override fun onProfileReloaded(event: com.github.kr328.clash.core.event.ProfileReloadEvent?) {
+        Log.i("TunService.onProfileReloaded: profile reloaded, isTunStarted=$isTunStarted")
+        if (isTunStarted) {
+            Log.i("TunService.onProfileReloaded: TUN already started, skipping")
+            return
+        }
+        try {
+            clash.startTunDevice(fileDescriptor, VPN_MTU)
+            isTunStarted = true
+            Log.i("TunService.onProfileReloaded: startTunDevice called successfully")
+        } catch (e: Exception) {
+            Log.e("TunService.onProfileReloaded: startTunDevice failed", e)
         }
     }
 
@@ -280,7 +299,6 @@ class TunService : VpnService(), IClashEventObserver {
     override fun onLogEvent(event: LogEvent?) {}
     override fun onErrorEvent(event: ErrorEvent?) {}
     override fun onProfileChanged(event: ProfileChangedEvent?) {}
-    override fun onProfileReloaded(event: ProfileReloadEvent?) {}
     override fun asBinder(): IBinder = object : Binder() {
         override fun queryLocalInterface(descriptor: String): IInterface? {
             return this@TunService

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,7 +51,7 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProxiesScreen() {
+fun ProxiesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValues) {
     val viewModel: ProxiesViewModel = viewModel()
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -89,6 +90,8 @@ fun ProxiesScreen() {
     val selectedProxyName = currentGroup?.let { viewModel.getProxyNameById(it.now) } ?: ""
 
     Scaffold(
+        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = stringResource(id = R.string.clash_proxy_manage),
@@ -97,26 +100,28 @@ fun ProxiesScreen() {
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (currentGroup != null) {
-                        val proxyNames = currentGroup.all.map { id ->
-                            viewModel.getProxyNameById(id)
+            if (viewModel.proxyGroups.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (currentGroup != null) {
+                            val proxyNames = currentGroup.all.map { id ->
+                                viewModel.getProxyNameById(id)
+                            }
+                            viewModel.testUrl(proxyNames)
                         }
-                        viewModel.testUrl(proxyNames)
                     }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(id = R.string.url_test),
+                        fontSize = 14.sp
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.url_test),
-                    fontSize = 14.sp
-                )
             }
         }
     ) { innerPadding ->
@@ -125,36 +130,111 @@ fun ProxiesScreen() {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (tabs.isNotEmpty()) {
-                top.yukonga.miuix.kmp.basic.TabRow(
-                    selectedTabIndex = selectedTab,
-                    tabs = tabs,
-                    onTabSelected = { selectedTab = it }
-                )
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
-            ) {
-                items(currentProxies) { proxy ->
-                    ProxyItemCard(
-                        proxy = proxy,
-                        isSelected = proxy.name == selectedProxyName,
-                        onClick = {
-                            currentGroup?.let { group ->
-                                viewModel.selectProxy(group.name, proxy.name)
-                            }
-                        }
+            if (viewModel.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "加载中...",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            } else if (!viewModel.isServiceConnected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "服务未连接",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            } else if (viewModel.proxyGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Cloud,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "暂无代理组",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "请先导入配置文件",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            } else {
+                if (tabs.isNotEmpty()) {
+                    top.yukonga.miuix.kmp.basic.TabRow(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        selectedTabIndex = selectedTab,
+                        tabs = tabs,
+                        onTabSelected = { selectedTab = it }
                     )
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(80.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                        .padding(horizontal = 20.dp)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        top = 8.dp,
+                        bottom = 100.dp
+                    )
+                ) {
+                    items(currentProxies) { proxy ->
+                        ProxyItemCard(
+                            proxy = proxy,
+                            isSelected = proxy.name == selectedProxyName,
+                            onClick = {
+                                currentGroup?.let { group ->
+                                    viewModel.selectProxy(group.name, proxy.name)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

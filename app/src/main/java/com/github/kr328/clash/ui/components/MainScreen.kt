@@ -1,14 +1,11 @@
 package com.github.kr328.clash.ui.components
 
-import androidx.compose.foundation.layout.Column
+import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Folder
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Composable
@@ -18,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.screens.DashboardScreen
@@ -45,51 +41,29 @@ sealed class BottomNavItem(
 @Composable
 fun MainScreen(vpnPermissionLauncher: ActivityResultLauncher<android.content.Intent>) {
     var selectedItem by remember { mutableIntStateOf(0) }
-    val context = LocalContext.current
-    val isSniEnabled = remember {
-        context.getSharedPreferences("sni_bypass", android.content.Context.MODE_PRIVATE)
-            .getBoolean("sni_enabled", false)
-    }
 
-    val items = if (isSniEnabled) {
-        listOf(
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Dashboard.labelResId),
-                icon = BottomNavItem.Dashboard.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Logs.labelResId),
-                icon = BottomNavItem.Logs.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Settings.labelResId),
-                icon = BottomNavItem.Settings.icon
-            )
+    val items = listOf(
+        NavigationItem(
+            label = stringResource(id = BottomNavItem.Dashboard.labelResId),
+            icon = BottomNavItem.Dashboard.icon
+        ),
+        NavigationItem(
+            label = stringResource(id = BottomNavItem.Proxies.labelResId),
+            icon = BottomNavItem.Proxies.icon
+        ),
+        NavigationItem(
+            label = stringResource(id = BottomNavItem.Profiles.labelResId),
+            icon = BottomNavItem.Profiles.icon
+        ),
+        NavigationItem(
+            label = stringResource(id = BottomNavItem.Logs.labelResId),
+            icon = BottomNavItem.Logs.icon
+        ),
+        NavigationItem(
+            label = stringResource(id = BottomNavItem.Settings.labelResId),
+            icon = BottomNavItem.Settings.icon
         )
-    } else {
-        listOf(
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Dashboard.labelResId),
-                icon = BottomNavItem.Dashboard.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Proxies.labelResId),
-                icon = BottomNavItem.Proxies.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Profiles.labelResId),
-                icon = BottomNavItem.Profiles.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Logs.labelResId),
-                icon = BottomNavItem.Logs.icon
-            ),
-            NavigationItem(
-                label = stringResource(id = BottomNavItem.Settings.labelResId),
-                icon = BottomNavItem.Settings.icon
-            )
-        )
-    }
+    )
 
     Scaffold(
         bottomBar = {
@@ -100,26 +74,16 @@ fun MainScreen(vpnPermissionLauncher: ActivityResultLauncher<android.content.Int
             )
         }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = paddingValues.calculateBottomPadding())
-        ) {
-            if (isSniEnabled) {
-                when (selectedItem) {
-                    0 -> DashboardScreen(vpnPermissionLauncher)
-                    1 -> LogsScreen()
-                    2 -> SettingsScreen()
-                }
-            } else {
-                when (selectedItem) {
-                    0 -> DashboardScreen(vpnPermissionLauncher)
-                    1 -> ProxiesScreen()
-                    2 -> ProfilesScreen()
-                    3 -> LogsScreen()
-                    4 -> SettingsScreen()
-                }
-            }
+        when (selectedItem) {
+            0 -> DashboardScreen(
+                vpnPermissionLauncher,
+                paddingValues,
+                onProfileClick = { selectedItem = 2 }
+            )
+            1 -> ProxiesScreen(paddingValues)
+            2 -> ProfilesScreen(paddingValues)
+            3 -> LogsScreen(paddingValues)
+            4 -> SettingsScreen(paddingValues)
         }
     }
 }

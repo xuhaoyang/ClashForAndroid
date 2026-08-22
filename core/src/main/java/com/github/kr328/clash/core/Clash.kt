@@ -12,8 +12,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
@@ -23,14 +25,18 @@ class Clash(
     context: Context,
     clashDir: File,
     controllerPath: File,
-    listener: (ProcessEvent) -> Unit
+    listener: (ProcessEvent) -> Unit,
+    private val logListener: ((LogEvent) -> Unit)? = null
 ) {
     companion object {
         const val DEFAULT_URL_TEST_TIMEOUT = 5000
-        const val DEFAULT_URL_TEST_URL = "https://www.gstatic.com/generate_204"
+        const val DEFAULT_URL_TEST_URL = "https://cp.cloudflare.com/generate_204"
 
         @Volatile
         var protectCallback: ((Int) -> Boolean)? = null
+
+        @Volatile
+        var instance: Clash? = null
 
         private val defaultJson = Json { encodeDefaults = true }
         private val lenientJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -46,6 +52,7 @@ class Clash(
     val process = ClashProcess(this, listener)
 
     init {
+        instance = this
         try {
             GoBridge.call {
                 Core.callSetEventListener { }
@@ -109,23 +116,43 @@ class Clash(
     private fun handleEvent(result: String) {
         try {
             val json = lenientJson.parseToJsonElement(result) as JsonObject
-            val method = json["method"]?.jsonPrimitive?.content
+            val type = json["type"]?.jsonPrimitive?.content
 
-            if (method == "message") {
-                val data = json["data"] as? JsonObject
-                val type = data?.get("type")?.jsonPrimitive?.content
-
-                when (type) {
-                    "log" -> {
-                        listener(ProcessEvent.STARTED)
+            when (type) {
+                "log" -> {
+                    val data = json["data"] as? JsonObject
+                    val logLevel = data?.get("LogLevel")?.jsonPrimitive?.content
+                    val payload = data?.get("Payload")?.jsonPrimitive?.content
+                    
+                    val eventLevel = when (logLevel?.uppercase()) {
+                        "WARNING", "WARN" -> LogEvent.Level.WARN
+                        "ERROR", "ERR" -> LogEvent.Level.ERROR
+                        "DEBUG" -> LogEvent.Level.DEBUG
+                        else -> LogEvent.Level.INFO
                     }
-                    "request" -> {
-                        listener(ProcessEvent.STARTED)
+                    
+                    logListener?.invoke(LogEvent(eventLevel, payload ?: ""))
+                    
+                    when (logLevel) {
+                        "info", "INFO" -> Log.i("[GO] $payload")
+                        "warning", "WARNING", "warn", "WARN" -> Log.w("[GO] $payload")
+                        "error", "ERROR", "err", "ERR" -> Log.e("[GO] $payload")
+                        "debug", "DEBUG" -> Log.debug("[GO] $payload")
+                        else -> Log.i("[GO] $payload")
                     }
-                    "delay" -> {
-                    }
-                    "loaded" -> {
-                    }
+                }
+                "request" -> {
+                    val data = json["data"] as? JsonObject
+                    val requestPayload = data?.toString() ?: ""
+                    logListener?.invoke(LogEvent(LogEvent.Level.INFO, "[REQUEST] $requestPayload"))
+                }
+                "delay" -> {
+                    val data = json["data"] as? JsonObject
+                    val delayPayload = data?.toString() ?: ""
+                    logListener?.invoke(LogEvent(LogEvent.Level.INFO, "[DELAY] $delayPayload"))
+                }
+                "loaded" -> {
+                    logListener?.invoke(LogEvent(LogEvent.Level.INFO, "Profile loaded"))
                 }
             }
         } catch (e: Exception) {
@@ -156,49 +183,96 @@ class Clash(
                 downloadGeoSite(geositeFile)
             }
 
-            val initParams = InitParams(
-                homeDir = clashDir,
-                version = 31
-            )
-
-            val setupParams = SetupParams(
-                testUrl = DEFAULT_URL_TEST_URL,
-                selectedMap = selected
-            )
-
-            var error: String? = null
-            val lock = Object()
-
-            GoBridge.registerCallback("_quickSetup") { result ->
-                if (result != null) {
-                    error = result
-                    synchronized(lock) {
-                        lock.notify()
-                    }
-                }
-                GoBridge.unregisterCallback("_quickSetup")
-            }
-
-            GoBridge.callAsync {
-                Core.quickSetup(
-                    defaultJson.encodeToString(initParams),
-                    defaultJson.encodeToString(setupParams)
-                )
-            }
-
-            synchronized(lock) {
-                lock.wait(15000)
-            }
-
-            if (error != null && error!!.isNotEmpty()) {
-                throw IOException("Setup failed: $error")
-            }
+            quickSetupCore(selected)
 
             emptyList()
         } catch (e: Exception) {
             Log.e("Load profile failed", e)
             throw IOException("Load profile failed: ${e.message}", e)
         }
+    }
+
+    /**
+     * Initialize core with default config (no profile file).
+     * Used when no active profile is set but core needs to run.
+     */
+    fun initCoreDefault() {
+        Log.i("initCoreDefault: initializing core with default config")
+        val mmdbFile = File(clashDir, "geoip.metadb")
+        if (!mmdbFile.exists()) {
+            Log.i("initCoreDefault: MMDB file not found, attempting to download...")
+            downloadMMDB(mmdbFile)
+        }
+        val geositeFile = File(clashDir, "GeoSite.dat")
+        if (!geositeFile.exists()) {
+            Log.i("initCoreDefault: GeoSite.dat file not found, attempting to download...")
+            downloadGeoSite(geositeFile)
+        }
+        quickSetupCore(emptyMap())
+    }
+
+    private fun quickSetupCore(selected: Map<String, String>) {
+        val initParams = InitParams(
+            homeDir = clashDir,
+            version = 31
+        )
+
+        val setupParams = SetupParams(
+            testUrl = DEFAULT_URL_TEST_URL,
+            selectedMap = selected
+        )
+
+        Log.i("quickSetupCore: enter, clashDir=$clashDir, exists=${File(clashDir).exists()}")
+        Log.i("quickSetupCore: config.yaml exists=${File(clashDir, "config.yaml").exists()}")
+        Log.i("quickSetupCore: selected map size=${selected.size}")
+        for ((k, v) in selected) {
+            Log.i("quickSetupCore: selected[$k]=$v")
+        }
+
+        var error: String? = null
+        val lock = Object()
+
+        GoBridge.registerCallback("_quickSetup") { result ->
+            Log.i("quickSetupCore: callback received, result=$result")
+            if (result != null) {
+                error = result
+                synchronized(lock) {
+                    lock.notify()
+                }
+            }
+            GoBridge.unregisterCallback("_quickSetup")
+        }
+
+        val initParamsJson = defaultJson.encodeToString(initParams)
+        val setupParamsJson = defaultJson.encodeToString(setupParams)
+        Log.i("quickSetupCore: calling Core.quickSetup, initParams=$initParamsJson, setupParams=$setupParamsJson")
+
+        GoBridge.callAsync {
+            try {
+                Core.quickSetup(initParamsJson, setupParamsJson)
+                Log.i("quickSetupCore: Core.quickSetup returned")
+            } catch (e: Exception) {
+                Log.e("quickSetupCore: Core.quickSetup threw exception", e)
+                error = e.message
+                synchronized(lock) {
+                    lock.notify()
+                }
+            }
+        }
+
+        synchronized(lock) {
+            lock.wait(15000)
+        }
+
+        if (error != null && error!!.isNotEmpty()) {
+            Log.e("quickSetupCore: setup failed with error: $error")
+            throw IOException("Setup failed: $error")
+        }
+
+        Log.i("quickSetupCore: core setup completed successfully")
+        // Start receiving Go core logs
+        sendAction("startLog")
+        Log.i("quickSetupCore: startLog sent to receive Go core logs")
     }
 
     private fun downloadMMDB(mmdbFile: File) {
@@ -375,56 +449,103 @@ class Clash(
     }
 
     fun setMode(mode: String) {
-        val modeValue = when (mode.lowercase()) {
-            "rule" -> 0
-            "global" -> 1
-            "direct" -> 2
-            else -> 0
+        val modeValue = mode.lowercase()
+        Log.i("setMode: setting mode to $modeValue")
+        sendAction("updateConfig", buildJsonObject {
+            put("mode", modeValue)
+        }.toString())
+    }
+
+    fun setIPv6Enabled(enabled: Boolean) {
+        Log.i("setIPv6Enabled: setting ipv6 to $enabled")
+        sendAction("updateConfig", buildJsonObject {
+            put("ipv6", enabled)
+        }.toString())
+    }
+
+    fun setHosts(hosts: Map<String, String>) {
+        Log.i("setHosts: setting ${hosts.size} hosts")
+        val hostsJson = buildJsonObject {
+            hosts.forEach { (key, value) ->
+                put(key, value)
+            }
         }
-        sendAction("updateConfig", defaultJson.encodeToString(mapOf("mode" to modeValue)))
+        sendAction("updateConfig", buildJsonObject {
+            put("hosts", hostsJson)
+        }.toString())
     }
 
     fun startUrlTest(proxies: List<String>, callback: (String, Long) -> Unit) {
-        proxies.forEach { proxy ->
-            val params = mapOf(
-                "proxy-name" to proxy,
-                "test-url" to DEFAULT_URL_TEST_URL,
-                "timeout" to DEFAULT_URL_TEST_TIMEOUT.toString()
-            )
-            sendAction("asyncTestDelay", defaultJson.encodeToString(params)) { result ->
+        Log.i("startUrlTest: testing ${proxies.size} proxies")
+        proxies.forEachIndexed { index, proxy ->
+            Log.i("startUrlTest: proxy $index: $proxy")
+            val params = buildJsonObject {
+                put("proxy-name", proxy)
+                put("test-url", DEFAULT_URL_TEST_URL)
+                put("timeout", DEFAULT_URL_TEST_TIMEOUT)
+            }
+            val paramsJson = params.toString()
+            Log.i("startUrlTest: params for $proxy: $paramsJson")
+            sendAction("asyncTestDelay", paramsJson) { result ->
+                Log.i("startUrlTest: got result for $proxy, raw: $result")
+                var name = proxy
+                var value = -1L
                 try {
                     val json = lenientJson.parseToJsonElement(result) as JsonObject
-                    val data = json["data"] as? JsonObject
+                    val code = json["code"]?.jsonPrimitive?.content?.toIntOrNull()
+                    val dataElement = json["data"]
 
-                    if (data != null) {
-                        val name = data["name"]?.jsonPrimitive?.content ?: ""
-                        val value = data["value"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
-                        callback(name, value.toLong())
+                    Log.i("startUrlTest: result for $proxy: code=$code, dataElement=$dataElement")
+
+                    val delayJson = when {
+                        dataElement is JsonObject -> {
+                            Log.i("startUrlTest: data is JsonObject")
+                            dataElement
+                        }
+                        dataElement is JsonPrimitive && dataElement.isString -> {
+                            val dataStr = dataElement.content
+                            if (dataStr.isEmpty()) {
+                                Log.w("startUrlTest: data is empty string for $proxy, core returned no data (likely unmarshal or test failed)")
+                                null
+                            } else {
+                                Log.i("startUrlTest: data is string, parsing as JSON: $dataStr")
+                                try {
+                                    lenientJson.parseToJsonElement(dataStr) as JsonObject
+                                } catch (e: Exception) {
+                                    Log.w("startUrlTest: failed to parse data string as JSON: $dataStr", e)
+                                    null
+                                }
+                            }
+                        }
+                        else -> {
+                            Log.w("startUrlTest: unexpected data type: ${dataElement?.javaClass?.simpleName}")
+                            null
+                        }
+                    }
+
+                    if (delayJson != null) {
+                        name = delayJson["name"]?.jsonPrimitive?.content ?: proxy
+                        val valueInt = delayJson["value"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+                        value = valueInt.toLong()
+                        Log.i("startUrlTest: parsed for $proxy: name=$name, value=$value")
+                    } else {
+                        Log.w("startUrlTest: no valid delay data for $proxy")
                     }
                 } catch (e: Exception) {
                     Log.w("Url test callback failed", e)
                 }
+                callback(name, value)
             }
         }
     }
 
-    fun startTunDevice(fd: FileDescriptor, mtu: Int) {
-        val stack = "mixed"
+    fun startTunDevice(fdInt: Int, mtu: Int) {
+        val stack = "gvisor"
         val address = "172.19.0.1/30"
         val dns = "172.19.0.2"
 
         Log.i("Clash.startTunDevice: enter, mtu=$mtu, address=$address, dns=$dns")
         Log.i("Clash.startTunDevice: protectCallback set=${protectCallback != null}")
-
-        val fdInt = try {
-            val field = FileDescriptor::class.java.getDeclaredField("fd")
-            field.isAccessible = true
-            field.getInt(fd)
-        } catch (e: Exception) {
-            Log.e("Clash.startTunDevice: failed to get fd int", e)
-            0
-        }
-
         Log.i("Clash.startTunDevice: fdInt=$fdInt, calling Core.startTun")
 
         GoBridge.callAsync {
@@ -475,12 +596,17 @@ class Clash(
 
     fun pullBandwidthEvent(callback: (BandwidthEvent) -> Unit) {
         val thread = Thread {
+            Log.i("pullBandwidthEvent: thread started")
             while (!Thread.currentThread().isInterrupted) {
                 try {
                     val result = GoBridge.call { Core.getTotalTraffic(true) }
+                    Log.i("pullBandwidthEvent: raw result=$result")
                     if (result != null && result.isNotEmpty()) {
                         val traffic = lenientJson.decodeFromString(Traffic.serializer(), result)
-                        callback(BandwidthEvent(traffic.up + traffic.down))
+                        Log.i("pullBandwidthEvent: parsed up=${traffic.up}, down=${traffic.down}")
+                        callback(BandwidthEvent(traffic.up, traffic.down))
+                    } else {
+                        Log.i("pullBandwidthEvent: result is null or empty")
                     }
                     Thread.sleep(1000)
                 } catch (e: Exception) {
@@ -488,6 +614,7 @@ class Clash(
                     Thread.sleep(1000)
                 }
             }
+            Log.i("pullBandwidthEvent: thread stopped")
         }
         thread.start()
     }

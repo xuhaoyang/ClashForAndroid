@@ -4,12 +4,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.event.BandwidthEvent
+import com.github.kr328.clash.core.event.ErrorEvent
 import com.github.kr328.clash.core.event.Event
 import com.github.kr328.clash.core.event.ProcessEvent
 import com.github.kr328.clash.core.event.SpeedEvent
@@ -22,7 +25,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class DashboardViewModel : ViewModel() {
-    var isRunning by mutableStateOf(false)
+    var isVpnRunning by mutableStateOf(false)
+        private set
+
+    var isCoreRunning by mutableStateOf(false)
+        private set
+
+    var isInitFailed by mutableStateOf(false)
+        private set
+
+    var errorMessage by mutableStateOf("")
         private set
 
     var downloadSpeed by mutableStateOf(0L)
@@ -61,21 +73,51 @@ class DashboardViewModel : ViewModel() {
     private var isObserving = false
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
-    private var startTime: Long = 0
+    private var vpnStartTime: Long = 0
     private var lastNetworkUpdateTime: Long = 0
     private var observer: IClashEventObserver? = null
+    private var connectionListener: ((Boolean) -> Unit)? = null
     private val observerId = "dashboard_observer_${System.currentTimeMillis()}"
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
+        loadPersistentState()
+    }
+
+    private fun loadPersistentState() {
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("clash_dashboard", Context.MODE_PRIVATE)
+            vpnStartTime = prefs.getLong("vpn_start_time", 0)
+            android.util.Log.i("DashboardViewModel", "loadPersistentState: vpnStartTime=$vpnStartTime")
+        }
+    }
+
+    private fun savePersistentState() {
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("clash_dashboard", Context.MODE_PRIVATE)
+            prefs.edit().putLong("vpn_start_time", vpnStartTime).apply()
+        }
     }
 
     fun startObserving() {
         if (isObserving) return
         isObserving = true
-        observeService()
         registerProfileChangeReceiver()
-        registerEventObserver()
+        observeServiceConnection()
+        observeService()
+    }
+
+    private fun observeServiceConnection() {
+        val listener: (Boolean) -> Unit = { connected ->
+            if (connected) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    syncServiceState()
+                    registerEventObserver()
+                }
+            }
+        }
+        ServiceProvider.addConnectionListener(listener)
+        connectionListener = listener
     }
 
     private fun observeService() {
@@ -85,15 +127,32 @@ class DashboardViewModel : ViewModel() {
                 ServiceProvider.service?.let { service ->
                     try {
                         val status = service.currentProcessStatus
-                        val wasRunning = isRunning
-                        isRunning = status == ProcessEvent.STARTED
+                        val wasCoreRunning = isCoreRunning
+                        isCoreRunning = status == ProcessEvent.STARTED
 
-                        if (isRunning && !wasRunning) {
-                            startTime = System.currentTimeMillis()
+                        if (isCoreRunning && !wasCoreRunning) {
+                            // Clear error state when core successfully starts
+                            if (isInitFailed) {
+                                isInitFailed = false
+                                errorMessage = ""
+                            }
                         }
 
-                        if (isRunning) {
-                            runningTime = System.currentTimeMillis() - startTime
+                        // Check if VPN service is running (TunService)
+                        val vpnRunning = isVpnServiceRunning()
+                        val wasVpnRunning = isVpnRunning
+                        isVpnRunning = vpnRunning || isSniMode
+
+                        if (isVpnRunning && !wasVpnRunning) {
+                            if (vpnStartTime == 0L) {
+                                vpnStartTime = System.currentTimeMillis()
+                            }
+                            savePersistentState()
+                            forceUpdateNetworkInfo()
+                        }
+
+                        if (isVpnRunning) {
+                            runningTime = System.currentTimeMillis() - vpnStartTime
                         } else {
                             runningTime = 0
                         }
@@ -108,21 +167,35 @@ class DashboardViewModel : ViewModel() {
                         val activeProfile = service.profileService.queryActiveProfile()
                         activeProfileName = activeProfile?.name ?: ""
 
-                        if (isRunning) {
+                        if (isCoreRunning) {
                             try {
                                 val proxies = service.queryAllProxies()
+                                android.util.Log.i("DashboardViewModel", "observeService: proxies count=${proxies?.proxies?.size ?: 0}")
                                 val globalGroup = proxies?.proxies?.entries?.find {
                                     it.value.name == "GLOBAL" || it.value.type == ProxyPacket.Type.SELECT
                                 }
+                                android.util.Log.i("DashboardViewModel", "observeService: globalGroup=${globalGroup?.value?.name}, now=${globalGroup?.value?.now}")
                                 if (globalGroup != null) {
                                     val selectedId = globalGroup.value.now
                                     val selectedProxy = proxies.proxies[selectedId]
                                     currentProxyName = selectedProxy?.name ?: ""
+                                    android.util.Log.i("DashboardViewModel", "observeService: currentProxyName=$currentProxyName")
+                                }
+
+                                // Check if proxies are actually loaded into core
+                                if (proxies != null && proxies.proxies.isNotEmpty()) {
+                                    // Proxies are loaded, clear any init failed state
+                                    if (isInitFailed && activeProfile != null) {
+                                        isInitFailed = false
+                                        errorMessage = ""
+                                    }
                                 }
                             } catch (_: Exception) {
                             }
 
-                            updateNetworkInfo()
+                            if (isVpnRunning) {
+                                updateNetworkInfo()
+                            }
                         }
                     } catch (_: Exception) {
                     }
@@ -131,12 +204,44 @@ class DashboardViewModel : ViewModel() {
         }
     }
 
+    private fun isVpnServiceRunning(): Boolean {
+        return try {
+            val ctx = context ?: return false
+            val activityManager = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            @Suppress("DEPRECATION")
+            for (service in activityManager.getRunningServices(Int.MAX_VALUE)) {
+                if (service.service.className == "com.github.kr328.clash.service.TunService") {
+                    return true
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun syncServiceState() {
         viewModelScope.launch(Dispatchers.IO) {
             ServiceProvider.service?.let { service ->
                 try {
                     val status = service.currentProcessStatus
-                    isRunning = status == ProcessEvent.STARTED
+                    isCoreRunning = status == ProcessEvent.STARTED
+                    val vpnRunning = isVpnServiceRunning() || isSniMode
+                    isVpnRunning = vpnRunning
+
+                    if (isVpnRunning && vpnStartTime == 0L) {
+                        vpnStartTime = System.currentTimeMillis() - runningTime
+                        if (vpnStartTime < 0) {
+                            vpnStartTime = System.currentTimeMillis()
+                        }
+                        savePersistentState()
+                    }
+
+                    if (isVpnRunning) {
+                        runningTime = System.currentTimeMillis() - vpnStartTime
+                    } else {
+                        runningTime = 0
+                    }
 
                     val general = service.queryGeneral()
                     currentMode = when (general.mode) {
@@ -147,6 +252,21 @@ class DashboardViewModel : ViewModel() {
 
                     val activeProfile = service.profileService.queryActiveProfile()
                     activeProfileName = activeProfile?.name ?: ""
+
+                    if (isCoreRunning) {
+                        try {
+                            val proxies = service.queryAllProxies()
+                            val globalGroup = proxies?.proxies?.entries?.find {
+                                it.value.name == "GLOBAL" || it.value.type == ProxyPacket.Type.SELECT
+                            }
+                            if (globalGroup != null) {
+                                val selectedId = globalGroup.value.now
+                                val selectedProxy = proxies.proxies[selectedId]
+                                currentProxyName = selectedProxy?.name ?: ""
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
                 } catch (_: Exception) {
                 }
             }
@@ -157,15 +277,69 @@ class DashboardViewModel : ViewModel() {
         val sniEnabled = context.getSharedPreferences("sni_bypass", Context.MODE_PRIVATE)
             .getBoolean("sni_enabled", false)
         isSniMode = sniEnabled
-        
+
         if (sniEnabled) {
-            isRunning = true
-            startTime = System.currentTimeMillis()
+            isVpnRunning = true
+            vpnStartTime = System.currentTimeMillis()
+            savePersistentState()
+            viewModelScope.launch(Dispatchers.IO) {
+                ServiceProvider.service?.let { service ->
+                    try {
+                        service.setMode("Direct")
+                    } catch (_: Exception) {}
+                }
+                applySniHosts(context)
+            }
             return null
         }
-        
-        ServiceProvider.bind(context)
+
+        // Clear previous error state
+        isInitFailed = false
+        errorMessage = ""
+
         return ServiceUtils.startProxyService(context)
+    }
+
+    private fun applySniHosts(context: android.content.Context) {
+        try {
+            val preferences = context.getSharedPreferences("sni_bypass", Context.MODE_PRIVATE)
+            val customHosts = preferences.getString("custom_hosts", "") ?: ""
+            
+            val rulesFile = context.filesDir.resolve("sni_rules.json")
+            val hostsMap = mutableMapOf<String, String>()
+
+            if (rulesFile.exists()) {
+                try {
+                    val json = org.json.JSONObject(rulesFile.readText())
+                    val rules = json.getJSONArray("rules")
+                    for (i in 0 until rules.length()) {
+                        val rule = rules.getJSONObject(i)
+                        val host = rule.optString("host", "")
+                        val ip = rule.optString("ip", "")
+                        if (host.isNotEmpty() && ip.isNotEmpty()) {
+                            hostsMap[host] = ip
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            if (customHosts.isNotEmpty()) {
+                customHosts.lines().forEach { line ->
+                    if (!line.startsWith("#") && line.contains(" ")) {
+                        val parts = line.split(" ", limit = 2)
+                        if (parts.size == 2) {
+                            hostsMap[parts[1].trim()] = parts[0].trim()
+                        }
+                    }
+                }
+            }
+
+            Clash.instance?.let { clash ->
+                clash.setHosts(hostsMap)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     fun stopProxy() {
@@ -181,24 +355,26 @@ class DashboardViewModel : ViewModel() {
                         try {
                             service.stopTunDevice()
                         } catch (_: Exception) {}
-                        try {
-                            service.stop()
-                        } catch (_: Exception) {}
                     }
 
                     kotlinx.coroutines.delay(500)
 
                     ctx.stopService(Intent(ctx, com.github.kr328.clash.service.TunService::class.java))
                     kotlinx.coroutines.delay(500)
-                    ctx.stopService(Intent(ctx, com.github.kr328.clash.service.ClashService::class.java))
-                    ServiceProvider.unbind()
 
                     ctx.getSharedPreferences("clash", Context.MODE_PRIVATE)
                         .edit()
                         .putBoolean("is_stopping", false)
                         .apply()
 
-                    isRunning = false
+                    isVpnRunning = false
+                    isSniMode = false
+                    runningTime = 0
+                    vpnStartTime = 0
+                    ctx.getSharedPreferences("clash_dashboard", Context.MODE_PRIVATE)
+                        .edit()
+                        .remove("vpn_start_time")
+                        .apply()
                 } catch (_: Exception) {
                 }
             }
@@ -206,12 +382,15 @@ class DashboardViewModel : ViewModel() {
     }
 
     fun setMode(mode: String) {
+        android.util.Log.i("DashboardViewModel", "setMode: requested mode=$mode")
         viewModelScope.launch(Dispatchers.IO) {
             ServiceProvider.service?.let { service ->
                 try {
                     service.setMode(mode)
                     currentMode = mode
-                } catch (_: Exception) {
+                    android.util.Log.i("DashboardViewModel", "setMode: successfully set mode=$mode")
+                } catch (e: Exception) {
+                    android.util.Log.e("DashboardViewModel", "setMode: failed", e)
                 }
             }
         }
@@ -225,14 +404,12 @@ class DashboardViewModel : ViewModel() {
                 kotlinx.coroutines.delay(1500)
                 ctx.stopService(Intent(ctx, com.github.kr328.clash.service.ClashService::class.java))
                 kotlinx.coroutines.delay(1000)
-                
-                isRunning = false
-                
-                kotlinx.coroutines.delay(500)
-                val intent = ServiceUtils.startProxyService(ctx)
-                if (intent != null) {
-                    ServiceProvider.bind(ctx)
-                }
+
+                isVpnRunning = false
+                isCoreRunning = false
+                isInitFailed = false
+                errorMessage = ""
+                runningTime = 0
             } catch (_: Exception) {
             }
         }
@@ -265,49 +442,79 @@ class DashboardViewModel : ViewModel() {
 
     private fun updateNetworkInfo() {
         val currentTime = System.currentTimeMillis()
-        if (currentTime - lastNetworkUpdateTime < 60000) return
+        if (currentTime - lastNetworkUpdateTime < 30000) return
         lastNetworkUpdateTime = currentTime
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val url = java.net.URL("https://ipapi.co/json/")
+                android.util.Log.i("DashboardViewModel", "updateNetworkInfo: fetching network info...")
+                val url = java.net.URL("http://ip-api.com/json/?fields=status,country,query")
                 val connection = url.openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 5000
                 connection.readTimeout = 5000
                 connection.setRequestProperty("User-Agent", "Clash Ultra")
 
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
-                val json = kotlinx.serialization.json.Json.parseToJsonElement(response) as? kotlinx.serialization.json.JsonObject
+                android.util.Log.i("DashboardViewModel", "updateNetworkInfo: response=$response")
+                val json = org.json.JSONObject(response)
 
-                val ip = (json?.get("ip") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "---"
-                val countryName = (json?.get("country_name") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "---"
+                if (json.optString("status") == "success") {
+                    val ip = json.optString("query", "---")
+                    val countryName = json.optString("country", "---")
 
-                ipAddress = ip
-                country = countryName
-            } catch (_: Exception) {
+                    ipAddress = ip
+                    country = countryName
+                    android.util.Log.i("DashboardViewModel", "updateNetworkInfo: ip=$ip, country=$countryName")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("DashboardViewModel", "updateNetworkInfo: error", e)
             }
         }
+    }
+
+    private fun forceUpdateNetworkInfo() {
+        lastNetworkUpdateTime = 0
+        updateNetworkInfo()
     }
 
     private fun registerEventObserver() {
         observer = object : IClashEventObserver.Stub() {
             override fun onProcessEvent(event: ProcessEvent?) {}
             override fun onLogEvent(event: com.github.kr328.clash.core.event.LogEvent?) {}
-            override fun onErrorEvent(event: com.github.kr328.clash.core.event.ErrorEvent?) {}
-            override fun onProfileChanged(event: com.github.kr328.clash.core.event.ProfileChangedEvent?) {}
-            override fun onProfileReloaded(event: com.github.kr328.clash.core.event.ProfileReloadEvent?) {}
 
-            override fun onSpeedEvent(event: SpeedEvent?) {
-                event?.let {
-                    downloadSpeed = it.down
-                    uploadSpeed = it.up
+            override fun onErrorEvent(event: ErrorEvent?) {
+                event?.let { err ->
+                    android.util.Log.e("DashboardViewModel", "ErrorEvent: type=${err.type}, message=${err.message}")
+                    // Mark as init failed for PROFILE_LOAD and START_FAILURE
+                    if (err.type == ErrorEvent.Type.PROFILE_LOAD || err.type == ErrorEvent.Type.START_FAILURE) {
+                        isInitFailed = true
+                        errorMessage = err.message
+                        // Show toast on main thread
+                        context?.let { ctx ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                Toast.makeText(ctx, "启动失败: ${err.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                 }
             }
 
+            override fun onProfileChanged(event: com.github.kr328.clash.core.event.ProfileChangedEvent?) {}
+            override fun onProfileReloaded(event: com.github.kr328.clash.core.event.ProfileReloadEvent?) {}
+
             override fun onBandwidthEvent(event: BandwidthEvent?) {
                 event?.let {
-                    downloadTotal = it.total
-                    uploadTotal = 0
+                    android.util.Log.i("DashboardViewModel", "onBandwidthEvent: up=${it.up}, down=${it.down}, total=${it.total}")
+                    downloadTotal = it.down
+                    uploadTotal = it.up
+                }
+            }
+
+            override fun onSpeedEvent(event: SpeedEvent?) {
+                event?.let {
+                    android.util.Log.i("DashboardViewModel", "onSpeedEvent: up=${it.up}, down=${it.down}")
+                    downloadSpeed = it.down
+                    uploadSpeed = it.up
                 }
             }
         }
@@ -339,6 +546,8 @@ class DashboardViewModel : ViewModel() {
         isObserving = false
         context?.unregisterReceiver(profileChangeReceiver)
         profileChangeReceiver = null
+        connectionListener?.let { ServiceProvider.removeConnectionListener(it) }
+        connectionListener = null
         unregisterEventObserver()
     }
 }

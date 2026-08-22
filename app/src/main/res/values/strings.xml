@@ -58,7 +58,7 @@
     <string name="clash_import_file_empty_path">Empty Path</string>
     <string name="clash_profile_invalid">Invalid Config: %s</string>
 
-    <string name="clash_proxy_group_title">%s - %s</string>
+    <string name="clash_proxy_group_title">%1$s - %2$s</string>
 
     <string name="application_setting_title">Setting</string>
     <string name="application_setting_application">Application</string>
@@ -135,10 +135,17 @@
     <string name="sni_bypass_title">SNI Bypass</string>
     <string name="sni_bypass_enable">Enable SNI Bypass</string>
     <string name="sni_bypass_summary">Bypass SNI detection by modifying system hosts</string>
+    <string name="sni_bypass_summary_new">Use DIRECT mode + built-in hosts to bypass SNI, no ROOT required</string>
     <string name="sni_bypass_no_root">Requires ROOT permission</string>
     <string name="sni_bypass_settings">SNI Settings</string>
     <string name="sni_bypass_update_rules">Update Rules</string>
     <string name="sni_bypass_update_summary">%d rules loaded</string>
+    <string name="sni_bypass_update_success">Rules updated successfully</string>
+    <string name="sni_bypass_update_failed">Update failed: %s</string>
+    <string name="sni_bypass_rules_source">Source: Cealing-Host (GitHub)</string>
+    <string name="sni_bypass_custom_hosts">Custom Hosts</string>
+    <string name="sni_bypass_custom_hosts_summary">Add custom hosts entries</string>
+    <string name="sni_bypass_custom_hosts_hint">Format: IP_address hostname\n\nExample:\n1.2.3.4 example.com\n5.6.7.8 test.org\n\nNote: Updating upstream rules may overwrite custom hosts</string>
     <string name="sni_bypass_rules_version">Rules Version</string>
     <string name="sni_bypass_no_rules">No rules downloaded</string>
     <string name="sni_bypass_info">About SNI Bypass</string>
@@ -146,6 +153,20 @@
     <string name="sni_bypass_updating">Updating rules...</string>
     <string name="sni_bypass_error">Update Error</string>
     <string name="sni_bypass_running">SNI Bypass Mode</string>
+    <string name="sni_bypass_warning">Important Notice</string>
+    <string name="sni_bypass_warning_description">Updating upstream rules may overwrite your custom hosts entries. You may need to re-add them after updating rules.</string>
+    <string name="sni_bypass_global">Global SNI Bypass</string>
+    <string name="sni_bypass_global_enable">Enable Global SNI Bypass</string>
+    <string name="sni_bypass_global_summary">Requires Magisk/KernelSU module, works globally without starting proxy</string>
+    <string name="sni_bypass_global_select_method">Please select your root method:</string>
+    <string name="sni_bypass_global_notice">This feature works globally without starting the proxy. The module will be generated to external storage. Please install it in Magisk/KernelSU Manager.</string>
     <string name="force_restart_core">Force Restart Core</string>
     <string name="force_restart_confirm">Are you sure you want to force restart the Clash core?\n\nThis is not recommended for normal use.</string>
+
+    <string name="custom_hosts_title">Custom Hosts</string>
+    <string name="custom_hosts_summary">Add custom hosts entries for DNS override</string>
+    <string name="custom_hosts_input">Hosts Content</string>
+    <string name="custom_hosts_hint">Enter hosts entries here...</string>
+    <string name="custom_hosts_format_title">Format</string>
+    <string name="custom_hosts_format_desc">Format: IP_address hostname\n\nExample:\n1.2.3.4 example.com\n5.6.7.8 test.org\n\nLines starting with # are treated as comments.</string>
 </resources>

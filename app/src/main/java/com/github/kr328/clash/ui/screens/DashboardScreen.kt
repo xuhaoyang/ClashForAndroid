@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +83,11 @@ fun formatRunningTime(milliseconds: Long): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.content.Intent>) {
+fun DashboardScreen(
+    vpnPermissionLauncher: ActivityResultLauncher<android.content.Intent>,
+    paddingValues: androidx.compose.foundation.layout.PaddingValues,
+    onProfileClick: () -> Unit = {}
+) {
     val viewModel: DashboardViewModel = viewModel()
     val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
@@ -95,6 +100,8 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
     }
 
     Scaffold(
+        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = "Clash Ultra",
@@ -103,7 +110,7 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
                 actions = {
                     IconButton(
                         onClick = { showForceRestartDialog = true },
-                        enabled = viewModel.isRunning && !viewModel.isSniMode
+                        enabled = viewModel.isVpnRunning && !viewModel.isSniMode
                     ) {
                         Icon(
                             imageVector = Icons.Default.RestartAlt,
@@ -116,30 +123,30 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
         floatingActionButton = {
             ExtendedFloatingActionButton(
                     onClick = {
-                        if (viewModel.isRunning) {
+                        if (viewModel.isVpnRunning) {
                             viewModel.stopProxy()
                         } else {
                             val intent = viewModel.startProxy(context)
                             intent?.let { vpnPermissionLauncher.launch(it) }
                         }
                     },
-                    containerColor = if (viewModel.isRunning)
+                    containerColor = if (viewModel.isVpnRunning)
                         MaterialTheme.colorScheme.primaryContainer
                     else
                         MaterialTheme.colorScheme.primary,
-                    contentColor = if (viewModel.isRunning)
+                    contentColor = if (viewModel.isVpnRunning)
                         MaterialTheme.colorScheme.onPrimaryContainer
                     else
                         MaterialTheme.colorScheme.onPrimary
                 ) {
                     Icon(
-                        imageVector = if (viewModel.isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        imageVector = if (viewModel.isVpnRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (viewModel.isRunning)
+                        text = if (viewModel.isVpnRunning)
                             formatRunningTime(viewModel.runningTime)
                         else
                             stringResource(id = R.string.clash_status_click_to_start),
@@ -153,9 +160,10 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp)
         ) {
             item {
                 Row(
@@ -166,7 +174,9 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
                         StatusCard(
-                            isRunning = viewModel.isRunning,
+                            isRunning = viewModel.isVpnRunning,
+                            isInitFailed = viewModel.isInitFailed,
+                            errorMessage = viewModel.errorMessage,
                             downloadTotal = viewModel.downloadTotal,
                             uploadTotal = viewModel.uploadTotal,
                             isSniMode = viewModel.isSniMode
@@ -193,7 +203,11 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
 
             if (!viewModel.isSniMode) {
                 item {
-                ProfileCard(profileName = viewModel.activeProfileName, proxyName = viewModel.currentProxyName)
+                ProfileCard(
+                    profileName = viewModel.activeProfileName,
+                    proxyName = viewModel.currentProxyName,
+                    onClick = onProfileClick
+                )
             }
             }
 
@@ -235,7 +249,14 @@ fun DashboardScreen(vpnPermissionLauncher: ActivityResultLauncher<android.conten
 }
 
 @Composable
-fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long, isSniMode: Boolean = false) {
+fun StatusCard(
+    isRunning: Boolean,
+    isInitFailed: Boolean = false,
+    errorMessage: String = "",
+    downloadTotal: Long,
+    uploadTotal: Long,
+    isSniMode: Boolean = false
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -287,14 +308,24 @@ fun StatusCard(isRunning: Boolean, downloadTotal: Long, uploadTotal: Long, isSni
             ) {
                 Text(
                     modifier = Modifier.fillMaxWidth(),
-                    text = if (isRunning)
-                        stringResource(id = R.string.clash_status_started)
-                    else
-                        stringResource(id = R.string.clash_status_stopped),
+                    text = when {
+                        isInitFailed -> "初始化失败"
+                        isRunning -> stringResource(id = R.string.clash_status_started)
+                        else -> stringResource(id = R.string.clash_status_stopped)
+                    },
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (isRunning) {
+                if (isInitFailed && errorMessage.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = errorMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 3
+                    )
+                } else if (isRunning) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         modifier = Modifier.fillMaxWidth(),
@@ -326,7 +357,8 @@ fun TrafficCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -344,9 +376,9 @@ fun TrafficCard(
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -355,7 +387,7 @@ fun TrafficCard(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "${stringResource(id = R.string.download)}: ${formatBytes(downloadTotal)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -369,7 +401,7 @@ fun TrafficCard(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.tertiary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "${stringResource(id = R.string.upload)}: ${formatBytes(uploadTotal)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -432,7 +464,7 @@ fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit, enabled: Boole
         modifier = Modifier
             .padding(4.dp)
             .clickable(enabled = enabled) { onClick() },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
         color = if (selected)
             MaterialTheme.colorScheme.primary
         else
@@ -453,9 +485,10 @@ fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit, enabled: Boole
 }
 
 @Composable
-fun ProfileCard(profileName: String, proxyName: String) {
+fun ProfileCard(profileName: String, proxyName: String, onClick: () -> Unit = {}) {
     Card(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier

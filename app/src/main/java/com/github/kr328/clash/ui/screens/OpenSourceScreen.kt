@@ -26,6 +26,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
     val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = "使用的开源项目",
