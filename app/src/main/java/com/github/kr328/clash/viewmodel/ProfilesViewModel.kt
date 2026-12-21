@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kr328.clash.Constants
+import com.github.kr328.clash.service.IClashService
 import com.github.kr328.clash.service.data.ClashProfileEntity
 import com.github.kr328.clash.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
@@ -193,10 +194,13 @@ class ProfilesViewModel : ViewModel() {
         if (refreshingProfileId != null) return
         refreshingProfileId = profile.id
         viewModelScope.launch(Dispatchers.IO) {
+            var candidate: File? = null
             try {
                 val downloaded = downloadProfile(ClashProfileEntity.getUrl(profile.token))
-                writeAtomically(File(profile.file), downloaded.data)
                 val service = ServiceProvider.service ?: error("Service is not connected")
+                val target = File(profile.file)
+                candidate = writeValidationCandidate(service, target, downloaded.data)
+                writeAtomically(target, downloaded.data)
                 service.profileService.updateProfileSubscriptionInfo(
                     profile.id,
                     downloaded.info.expireTime,
@@ -210,6 +214,7 @@ class ProfilesViewModel : ViewModel() {
                 Log.e("ProfilesViewModel", "Failed to refresh profile", e)
                 errorMessage = e.message ?: "Unable to refresh profile"
             } finally {
+                candidate?.delete()
                 refreshingProfileId = null
             }
         }
@@ -269,10 +274,14 @@ class ProfilesViewModel : ViewModel() {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
+            var candidate: File? = null
             try {
-                writeAtomically(File(profile.file), content.toByteArray(Charsets.UTF_8))
-                val info = ClashProfileEntity.parseSubscriptionInfo(content)
                 val service = ServiceProvider.service ?: error("Service is not connected")
+                val target = File(profile.file)
+                val data = content.toByteArray(Charsets.UTF_8)
+                candidate = writeValidationCandidate(service, target, data)
+                writeAtomically(target, data)
+                val info = ClashProfileEntity.parseSubscriptionInfo(content)
                 service.profileService.updateProfileSubscriptionInfo(
                     profile.id,
                     info.expireTime,
@@ -284,6 +293,8 @@ class ProfilesViewModel : ViewModel() {
                 withContext(Dispatchers.Main) { onResult(true, "Config saved") }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(false, e.message ?: "Failed to save config") }
+            } finally {
+                candidate?.delete()
             }
         }
     }
@@ -311,6 +322,21 @@ class ProfilesViewModel : ViewModel() {
             temp.copyTo(target, overwrite = true)
             temp.delete()
         }
+    }
+
+    private fun writeValidationCandidate(
+        service: IClashService,
+        target: File,
+        data: ByteArray,
+    ): File {
+        val candidate = File(target.parentFile, "${target.name}.validation-${System.nanoTime()}")
+        writeAtomically(candidate, data)
+        val error = service.validateProfile(candidate.absolutePath)
+        if (error.isNotBlank()) {
+            candidate.delete()
+            throw IllegalArgumentException(error)
+        }
+        return candidate
     }
 
     private fun parseSubscriptionHeader(header: String?): ClashProfileEntity.SubscriptionInfo {
@@ -355,6 +381,8 @@ class ProfilesViewModel : ViewModel() {
                 writeAtomically(cache, downloaded.data)
 
                 val service = ServiceProvider.service ?: error("Service is not connected")
+                val validationError = service.validateProfile(cache.absolutePath)
+                if (validationError.isNotBlank()) throw IllegalArgumentException(validationError)
                 service.profileService.addProfile(
                     ClashProfileEntity(
                         name = trimmedName,
@@ -407,6 +435,8 @@ class ProfilesViewModel : ViewModel() {
                 val subscriptionInfo = ClashProfileEntity.parseSubscriptionInfo(content)
 
                 val service = ServiceProvider.service ?: error("Service is not connected")
+                val validationError = service.validateProfile(cache.absolutePath)
+                if (validationError.isNotBlank()) throw IllegalArgumentException(validationError)
                 service.profileService.addProfile(
                     ClashProfileEntity(
                         name = trimmedName,

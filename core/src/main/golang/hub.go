@@ -100,8 +100,16 @@ func handleShutdown() bool {
 
 func handleValidateConfig(path string) string {
 	buf, err := readFile(path)
-	_, err = config.UnmarshalRawConfig(buf)
 	if err != nil {
+		return err.Error()
+	}
+	runLock.Lock()
+	defer runLock.Unlock()
+	rawConfig, err := config.UnmarshalRawConfig(buf)
+	if err != nil {
+		return err.Error()
+	}
+	if _, err := config.ParseRawConfig(rawConfig); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -114,7 +122,7 @@ func handleGetProxies() ProxiesData {
 	log.Infoln("[APP] handleGetProxies: called")
 
 	nameList := config.GetProxyNameList()
-	
+
 	log.Infoln("[APP] handleGetProxies: config.GetProxyNameList has %d proxies", len(nameList))
 	for i, name := range nameList {
 		if i < 20 {
@@ -123,7 +131,7 @@ func handleGetProxies() ProxiesData {
 	}
 
 	proxies := tunnel.AllProxies()
-	
+
 	log.Infoln("[APP] handleGetProxies: tunnel.AllProxies has %d proxies", len(proxies))
 	i := 0
 	for name, p := range proxies {
@@ -147,7 +155,7 @@ func handleGetProxies() ProxiesData {
 			log.Warnln("[APP] handleGetProxies: proxy %s not found in tunnel.AllProxies", name)
 			continue
 		}
-		
+
 		proxyType := p.Type()
 		switch proxyType {
 		case constant.Selector, constant.URLTest, constant.Fallback, constant.Relay, constant.LoadBalance:
@@ -174,7 +182,7 @@ func handleGetProxies() ProxiesData {
 	}
 
 	mode := tunnel.Mode()
-	
+
 	log.Infoln("[APP] handleGetProxies: mode=%s, allNames count=%d, proxies count=%d", mode.String(), len(allNames), len(proxies))
 
 	return ProxiesData{

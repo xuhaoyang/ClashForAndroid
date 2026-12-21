@@ -66,14 +66,13 @@ afterEvaluate {
     def ts = compileArch.stream().map { abi ->
         tasks.register("golangBuildFor" + abi.replace("-", "").replace("_", ""), GolangBuildTask.class) {
             setOptions options, abi
-            onlyIf {
-                !file("$buildDir/intermediates/native_output/$abi/libclash.so").exists()
-            }
         }
     }.toArray()
 
     for ( task in tasks ) {
-        if ( task.name.contains("JniLib") )
+        if ( task.name.contains("JniLib") ||
+            task.name.startsWith("configureCMake") ||
+            task.name.startsWith("buildCMake") )
             task.dependsOn(ts)
     }
 

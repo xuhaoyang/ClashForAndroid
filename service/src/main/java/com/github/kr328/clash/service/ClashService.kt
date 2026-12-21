@@ -31,6 +31,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private lateinit var notification: ClashNotification
     @Volatile
     private var userRequestedStop = false
+    @Volatile
+    private var lastProfileError: String? = null
 
     private val clashService = object : IClashService.Stub() {
         override fun stopTunDevice() {
@@ -136,6 +138,18 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         override fun reloadProfile() {
             reloadProfileInternal()
         }
+
+        override fun validateProfile(path: String?): String {
+            if (path == null) return "Config path is empty"
+            return try {
+                clash?.validateConfig(File(path)) ?: "Clash core is not initialized"
+            } catch (e: Exception) {
+                Log.w("ClashService.validateProfile failed", e)
+                e.message ?: "Config validation failed"
+            }
+        }
+
+        override fun getLastProfileError(): String? = this@ClashService.lastProfileError
 
         override fun startTunDevice(fd: ParcelFileDescriptor, mtu: Int) {
             try {
@@ -346,6 +360,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private fun reloadProfileInternal() {
         executor.submit {
             Log.i("ClashService.reloadProfile: enter")
+            lastProfileError = null
             if (clash?.process?.getProcessStatus() != ProcessEvent.STARTED) {
                 Log.i("ClashService.reloadProfile: core is stopped; the active profile will load after start()")
                 return@submit
@@ -371,7 +386,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                     sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
                 } catch (e: Exception) {
                     Log.e("ClashService.reloadProfile: default init failed", e)
-                    eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "Initialization failed: ${e.message}"))
+                    notifyProfileLoadFailure("Initialization failed: ${e.message}")
                 }
                 return@submit
             }
@@ -414,9 +429,19 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             } catch (e: Exception) {
                 // Don't stop the core - keep running so user sees error state
                 Log.w("Load profile failure", e)
-                eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "Failed to load profile: ${e.message ?: "Unknown"}"))
+                notifyProfileLoadFailure("Failed to load profile: ${e.message ?: "Unknown"}")
             }
         }
+    }
+
+    private fun notifyProfileLoadFailure(message: String) {
+        lastProfileError = message
+        eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, message))
+        sendBroadcast(
+            Intent(Constants.CLASH_PROFILE_ERROR_ACTION)
+                .setPackage(packageName)
+                .putExtra(Constants.CLASH_PROFILE_ERROR_MESSAGE, message)
+        )
     }
 
     override fun onSpeedEvent(event: SpeedEvent?) {

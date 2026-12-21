@@ -52,6 +52,8 @@ class Clash(
     private var speedThread: Thread? = null
     @Volatile
     private var bandwidthThread: Thread? = null
+    @Volatile
+    private var coreDirectoryInitialized = false
 
     val process = ClashProcess(this, listener)
 
@@ -217,6 +219,40 @@ class Clash(
             Log.e("Load profile failed", e)
             throw IOException("Load profile failed: ${e.message}", e)
         }
+    }
+
+    /**
+     * Fully parses [file] with mihomo without touching the running config.
+     * Returns an empty string when valid, otherwise the native parser error.
+     */
+    fun validateConfig(file: File): String {
+        if (!file.isFile || file.length() == 0L) return "Config file is missing or empty"
+        if (!coreDirectoryInitialized) {
+            val initResult = sendActionSync(
+                "initClash",
+                defaultJson.encodeToString(InitParams(homeDir = clashDir, version = 31)),
+                timeout = 10000
+            ) ?: throw IOException("Timed out while initializing config validation")
+            val initJson = lenientJson.parseToJsonElement(initResult) as? JsonObject
+                ?: throw IOException("Invalid validation initialization response")
+            val initCode = initJson["code"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+            if (initCode != 0) throw IOException("Unable to initialize config validation")
+            coreDirectoryInitialized = true
+        }
+
+        val result = sendActionSync("validateConfig", file.absolutePath, timeout = 60000)
+            ?: throw IOException("Timed out while validating the configuration")
+        val json = lenientJson.parseToJsonElement(result) as? JsonObject
+            ?: throw IOException("Invalid validation response")
+        val code = json["code"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+        val data = json["data"]
+        val message = when {
+            data == null -> ""
+            data is JsonPrimitive && data.isString -> data.content
+            else -> data.toString()
+        }
+        if (code != 0) return message.ifBlank { "Config validation failed" }
+        return message
     }
 
     /**

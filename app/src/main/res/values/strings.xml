@@ -200,6 +200,7 @@
     <string name="proxies_empty_hint">Import and activate a profile to load proxies</string>
     <string name="proxies_service_disconnected">Service unavailable</string>
     <string name="proxies_service_disconnected_hint">Waiting for the Clash service to connect</string>
+    <string name="profile_load_failed">Failed to load profile</string>
 
     <string name="profiles_count">%d profiles</string>
     <string name="profiles_connecting">Connecting to the Clash service…</string>

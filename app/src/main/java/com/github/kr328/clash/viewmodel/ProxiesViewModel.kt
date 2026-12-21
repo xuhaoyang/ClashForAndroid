@@ -50,6 +50,9 @@ class ProxiesViewModel : ViewModel() {
     var isLoading by mutableStateOf(true)
         private set
 
+    var profileError by mutableStateOf<String?>(null)
+        private set
+
     private var isObserving = false
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
@@ -105,7 +108,18 @@ class ProxiesViewModel : ViewModel() {
 
     /** Refresh on tab re-entry so it never stays on a pre-import snapshot. */
     fun refresh() {
+        viewModelScope.launch(Dispatchers.IO) {
+            syncLastProfileError()
+        }
         loadProxies(true)
+    }
+
+    private fun syncLastProfileError() {
+        val service = ServiceProvider.service ?: return
+        val error = runCatching { service.lastProfileError }.getOrNull()
+        if (!error.isNullOrBlank()) {
+            profileError = error
+        }
     }
 
     fun startObserving() {
@@ -120,6 +134,7 @@ class ProxiesViewModel : ViewModel() {
         val listener: (Boolean) -> Unit = { connected ->
             isServiceConnected = connected
             if (connected) {
+                syncLastProfileError()
                 ServiceProvider.cachedProxyPacket = null
                 viewModelScope.launch(Dispatchers.IO) {
                     loadProxies(true)
@@ -151,16 +166,28 @@ class ProxiesViewModel : ViewModel() {
         context?.let { ctx ->
             profileChangeReceiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    if (intent?.action == Constants.CLASH_PROFILE_CHANGED_ACTION) {
-                        ServiceProvider.cachedProxyPacket = null
-                        loadProxies(true)
+                    when (intent?.action) {
+                        Constants.CLASH_PROFILE_CHANGED_ACTION -> {
+                            profileError = null
+                            ServiceProvider.cachedProxyPacket = null
+                            loadProxies(true)
+                        }
+                        Constants.CLASH_PROFILE_ERROR_ACTION -> {
+                            profileError = intent.getStringExtra(Constants.CLASH_PROFILE_ERROR_MESSAGE)
+                                ?: "Failed to load profile"
+                            isLoading = false
+                        }
                     }
                 }
             }
+            val filter = IntentFilter().apply {
+                addAction(Constants.CLASH_PROFILE_CHANGED_ACTION)
+                addAction(Constants.CLASH_PROFILE_ERROR_ACTION)
+            }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                ctx.registerReceiver(profileChangeReceiver, IntentFilter(Constants.CLASH_PROFILE_CHANGED_ACTION), Context.RECEIVER_NOT_EXPORTED)
+                ctx.registerReceiver(profileChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
-                ctx.registerReceiver(profileChangeReceiver, IntentFilter(Constants.CLASH_PROFILE_CHANGED_ACTION))
+                ctx.registerReceiver(profileChangeReceiver, filter)
             }
         }
     }

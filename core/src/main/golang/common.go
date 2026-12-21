@@ -255,7 +255,6 @@ func applyConfig(params *SetupParams) error {
 	runtime.GC()
 	runLock.Lock()
 	defer runLock.Unlock()
-	var err error
 	constant.DefaultTestURL = params.TestURL
 	log.Infoln("[APP] applyConfig: enter, testUrl=%s", params.TestURL)
 
@@ -272,54 +271,52 @@ func applyConfig(params *SetupParams) error {
 	buf, readErr := os.ReadFile(configPath)
 	if readErr != nil {
 		log.Errorln("[APP] applyConfig: Failed to read config file:", readErr.Error())
-		currentConfig, _ = config.ParseRawConfig(config.DefaultRawConfig())
-		hub.ApplyConfig(currentConfig)
-		patchSelectGroup(params.SelectedMap)
-		updateListeners()
 		return readErr
 	}
 
 	log.Infoln("[APP] applyConfig: Config content preview (first 500 chars):", string(buf[:min(len(buf), 500)]))
 
-	rawConfig, unmarshalErr := config.UnmarshalRawConfig(buf)
-	if unmarshalErr != nil {
-		err = unmarshalErr
-	} else {
-		if len(params.Hosts) > 0 {
-			if rawConfig.Hosts == nil {
-				rawConfig.Hosts = make(map[string]any)
-			}
-			for domain, ip := range params.Hosts {
-				rawConfig.Hosts[domain] = ip
-			}
-		}
-		currentConfig, err = config.ParseRawConfig(rawConfig)
-	}
+	rawConfig, err := config.UnmarshalRawConfig(buf)
 	if err != nil {
 		log.Errorln("[APP] applyConfig: Failed to parse config:", err.Error())
-		currentConfig, _ = config.ParseRawConfig(config.DefaultRawConfig())
-	} else {
-		log.Infoln("[APP] applyConfig: Config parsed successfully")
-		if currentConfig != nil {
-			if currentConfig.Proxies != nil && len(currentConfig.Proxies) > 0 {
-				log.Infoln("[APP] applyConfig: Has", len(currentConfig.Proxies), "proxies in config")
-				i := 0
-				for name, p := range currentConfig.Proxies {
-					if i < 5 {
-						log.Infoln("[APP] applyConfig: Proxy", i, ":", name, "type:", p.Type())
-					}
-					i++
-				}
-			} else {
-				log.Warnln("[APP] applyConfig: No proxies in config")
-			}
-			if currentConfig.General != nil {
-				log.Infoln("[APP] applyConfig: Mode:", currentConfig.General.Mode,
-					", MixedPort:", currentConfig.General.MixedPort,
-					", SocksPort:", currentConfig.General.SocksPort,
-					", Port:", currentConfig.General.Port)
-			}
+		// Keep the last known-good config and running listeners untouched.
+		return err
+	}
+	if len(params.Hosts) > 0 {
+		if rawConfig.Hosts == nil {
+			rawConfig.Hosts = make(map[string]any)
 		}
+		for domain, ip := range params.Hosts {
+			rawConfig.Hosts[domain] = ip
+		}
+	}
+	parsedConfig, err := config.ParseRawConfig(rawConfig)
+	if err != nil {
+		log.Errorln("[APP] applyConfig: Failed to parse config:", err.Error())
+		// Do not swap in the built-in default config on failure: it contains
+		// GLOBAL/DIRECT/REJECT only and would masquerade as the user's proxies.
+		return err
+	}
+	currentConfig = parsedConfig
+
+	log.Infoln("[APP] applyConfig: Config parsed successfully")
+	if currentConfig.Proxies != nil && len(currentConfig.Proxies) > 0 {
+		log.Infoln("[APP] applyConfig: Has", len(currentConfig.Proxies), "proxies in config")
+		i := 0
+		for name, p := range currentConfig.Proxies {
+			if i < 5 {
+				log.Infoln("[APP] applyConfig: Proxy", i, ":", name, "type:", p.Type())
+			}
+			i++
+		}
+	} else {
+		log.Warnln("[APP] applyConfig: No proxies in config")
+	}
+	if currentConfig.General != nil {
+		log.Infoln("[APP] applyConfig: Mode:", currentConfig.General.Mode,
+			", MixedPort:", currentConfig.General.MixedPort,
+			", SocksPort:", currentConfig.General.SocksPort,
+			", Port:", currentConfig.General.Port)
 	}
 
 	log.Infoln("[APP] applyConfig: calling hub.ApplyConfig")
@@ -346,7 +343,7 @@ func applyConfig(params *SetupParams) error {
 	updateListeners()
 
 	log.Infoln("[APP] applyConfig: completed, mode=%s", tunnel.Mode().String())
-	return err
+	return nil
 }
 
 func min(a, b int) int {

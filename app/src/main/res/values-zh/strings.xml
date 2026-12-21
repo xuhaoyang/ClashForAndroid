@@ -198,6 +198,7 @@
     <string name="proxies_empty_hint">请先导入并激活一个配置文件</string>
     <string name="proxies_service_disconnected">服务未连接</string>
     <string name="proxies_service_disconnected_hint">正在等待 Clash 服务连接</string>
+    <string name="profile_load_failed">配置加载失败</string>
 
     <string name="profiles_count">%d 个配置文件</string>
     <string name="profiles_connecting">正在连接 Clash 服务…</string>

@@ -27,6 +27,8 @@ interface IClashService {
     void setMode(String mode);
     void setIPv6Enabled(boolean enabled);
     void reloadProfile();
+    String validateProfile(String path);
+    String getLastProfileError();
 
     // Query
     ProxyPacket queryAllProxies();

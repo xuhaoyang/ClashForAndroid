@@ -137,7 +137,14 @@ fun ProxiesScreen(
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
+            val profileError = viewModel.profileError
             when {
+                profileError != null && proxyGroups.isEmpty() -> CenteredState(
+                    title = stringResource(R.string.profile_load_failed),
+                    subtitle = profileError,
+                    loading = false,
+                    modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
+                )
                 viewModel.isLoading && proxyGroups.isEmpty() -> CenteredState(
                     title = stringResource(R.string.loading),
                     subtitle = null,
@@ -168,6 +175,11 @@ fun ProxiesScreen(
                         bottom = bottomInset + 116.dp,
                     ),
                 ) {
+                    viewModel.profileError?.let { error ->
+                        item(key = "profile-error") {
+                            ProfileErrorBanner(message = error)
+                        }
+                    }
                     items(currentProxies, key = { it.name }) { proxy ->
                         ProxyItemCard(
                             proxy = proxy,
@@ -182,6 +194,35 @@ fun ProxiesScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileErrorBanner(message: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.errorContainer,
+            contentColor = MiuixTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.profile_load_failed),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = message,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

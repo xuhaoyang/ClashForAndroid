@@ -51,6 +51,8 @@ abstract class GolangBuildTask : Exec() {
     fun setOptions(options: GolangBuildOptions, abi: String) {
         this.options = options
         this.abi = abi
+        inputs.dir(options.sourceDir)
+        outputs.file(options.outputDir.resolve(abi).resolve("libclash.so"))
     }
 
     private fun findAndroidNdkPath(): File {
