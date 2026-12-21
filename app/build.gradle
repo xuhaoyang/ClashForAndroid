@@ -1,31 +1,56 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlinx-serialization'
-apply plugin: 'kotlin-android'
 apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace 'com.github.kr328.clash'
-    compileSdk 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId "com.kira.clash"
         minSdk 24
         targetSdk 36
-        versionCode 10008
-        versionName "1.0.1"
+        versionCode 10009
+        versionName "1.1.0"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                enableV3Signing true
+                enableV4Signing true
+            }
+        }
     }
 
     buildTypes {
         debug {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled false
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
-                abiFilters 'arm64-v8a'
+                abiFilters 'arm64-v8a', 'x86_64'
             }
         }
         release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -42,12 +67,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
     }
 
     buildFeatures {
@@ -71,36 +92,37 @@ dependencies {
 
     implementation project(":core")
     implementation project(":service")
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
-    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0"
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     implementation "androidx.room:room-runtime:$room_version"
-    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization_version"
     implementation "com.google.android.material:material:1.12.0"
 
     // Compose BOM
-    implementation platform("androidx.compose:compose-bom:2024.09.02")
+    implementation platform("androidx.compose:compose-bom:2026.12.00")
     implementation "androidx.compose.ui:ui"
     implementation "androidx.compose.ui:ui-graphics"
     implementation "androidx.compose.ui:ui-tooling-preview"
     implementation "androidx.compose.runtime:runtime"
     implementation "androidx.compose.material3:material3"
     implementation "androidx.compose.material:material-icons-extended"
-    implementation "androidx.compose.foundation:foundation:1.7.3"
-    implementation "androidx.activity:activity-compose:1.9.0"
+    implementation "androidx.compose.foundation:foundation"
+    implementation "androidx.activity:activity-compose:1.13.1"
 
     // Miuix UI
-    implementation "top.yukonga.miuix.kmp:miuix-android:0.7.2"
+    implementation "top.yukonga.miuix.kmp:miuix-ui-android:$miuix_version"
+    implementation "top.yukonga.miuix.kmp:miuix-glass-android:$miuix_version"
 
     // Accompanist
-    implementation "com.google.accompanist:accompanist-systemuicontroller:0.35.0-alpha"
     implementation "com.google.accompanist:accompanist-drawablepainter:0.35.0-alpha"
 
     // Coil
     implementation "io.coil-kt:coil-compose:2.7.0"
 
     debugImplementation "androidx.compose.ui:ui-tooling"
+    testImplementation 'junit:junit:4.13.2'
 }

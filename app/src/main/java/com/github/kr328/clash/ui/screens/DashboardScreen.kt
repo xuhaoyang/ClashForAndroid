@@ -1,39 +1,32 @@
 package com.github.kr328.clash.ui.screens
 
 import androidx.activity.result.ActivityResultLauncher
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,20 +35,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
+import com.github.kr328.clash.ui.components.GlassActionButton
+import com.github.kr328.clash.ui.components.GlassIconAction
+import com.github.kr328.clash.ui.components.GlassPage
 import com.github.kr328.clash.viewmodel.DashboardViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun formatBytes(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
@@ -71,509 +75,456 @@ fun formatSpeed(bytesPerSecond: Long): String {
 }
 
 fun formatRunningTime(milliseconds: Long): String {
-    val seconds = (milliseconds / 1000).toInt()
+    val seconds = (milliseconds / 1000).coerceAtLeast(0).toInt()
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60
     val secs = seconds % 60
-    if (hours > 0) {
-        return String.format("%d:%02d:%02d", hours, minutes, secs)
+    return if (hours > 0) {
+        String.format("%d:%02d:%02d", hours, minutes, secs)
+    } else {
+        String.format("%02d:%02d", minutes, secs)
     }
-    return String.format("%02d:%02d", minutes, secs)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     vpnPermissionLauncher: ActivityResultLauncher<android.content.Intent>,
-    paddingValues: androidx.compose.foundation.layout.PaddingValues,
-    onProfileClick: () -> Unit = {}
+    backdrop: LayerBackdrop,
+    bottomInset: Dp,
+    onProfileClick: () -> Unit = {},
 ) {
     val viewModel: DashboardViewModel = viewModel()
     val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
     var showForceRestartDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.setContext(context)
         viewModel.startObserving()
         viewModel.syncServiceState()
     }
 
-    Scaffold(
-        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = "Clash Ultra",
-                largeTitle = "Clash Ultra",
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(
-                        onClick = { showForceRestartDialog = true },
-                        enabled = viewModel.isVpnRunning && !viewModel.isSniMode
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = stringResource(id = R.string.force_restart_core)
-                        )
+    GlassPage(
+        title = "Clash Ultra",
+        largeTitle = "Clash Ultra",
+        subtitle = if (viewModel.isVpnRunning) {
+            stringResource(R.string.dashboard_running_subtitle)
+        } else {
+            stringResource(R.string.dashboard_stopped_subtitle)
+        },
+        backdrop = backdrop,
+        scrollBehavior = scrollBehavior,
+        actions = {
+            if (viewModel.isVpnRunning) {
+                GlassIconAction(
+                    onClick = { showForceRestartDialog = true },
+                    icon = Icons.Default.RestartAlt,
+                    contentDescription = stringResource(R.string.force_restart_core),
+                )
+            }
+        },
+        floatingActionButtonBottomPadding = bottomInset,
+        floatingActionButton = {
+            GlassActionButton(
+                text = if (viewModel.isVpnRunning) {
+                    stringResource(R.string.stop_proxy)
+                } else {
+                    stringResource(R.string.clash_status_click_to_start)
+                },
+                onClick = {
+                    if (viewModel.isVpnRunning) {
+                        viewModel.stopProxy()
+                    } else {
+                        viewModel.startProxy(context)?.let { vpnPermissionLauncher.launch(it) }
                     }
-                }
+                },
+                backdrop = backdrop,
+                modifier = Modifier
+                    .fillMaxWidth(),
+                icon = if (viewModel.isVpnRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                    onClick = {
-                        if (viewModel.isVpnRunning) {
-                            viewModel.stopProxy()
-                        } else {
-                            val intent = viewModel.startProxy(context)
-                            intent?.let { vpnPermissionLauncher.launch(it) }
-                        }
-                    },
-                    containerColor = if (viewModel.isVpnRunning)
-                        MaterialTheme.colorScheme.primaryContainer
-                    else
-                        MaterialTheme.colorScheme.primary,
-                    contentColor = if (viewModel.isVpnRunning)
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    else
-                        MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        imageVector = if (viewModel.isVpnRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (viewModel.isVpnRunning)
-                            formatRunningTime(viewModel.runningTime)
-                        else
-                            stringResource(id = R.string.clash_status_click_to_start),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-        }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp)
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                end = 16.dp,
+                bottom = bottomInset + 116.dp,
+            ),
         ) {
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        StatusCard(
-                            isRunning = viewModel.isVpnRunning,
-                            isInitFailed = viewModel.isInitFailed,
-                            errorMessage = viewModel.errorMessage,
-                            downloadTotal = viewModel.downloadTotal,
-                            uploadTotal = viewModel.uploadTotal,
-                            isSniMode = viewModel.isSniMode
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        TrafficCard(
-                            downloadSpeed = viewModel.downloadSpeed,
-                            uploadSpeed = viewModel.uploadSpeed,
-                            downloadTotal = viewModel.downloadTotal,
-                            uploadTotal = viewModel.uploadTotal
-                        )
-                    }
+                StatusHero(
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                Column {
+                    SmallTitle(
+                        text = stringResource(R.string.proxy_mode_title),
+                        insideMargin = PaddingValues(start = 8.dp, top = 4.dp, bottom = 6.dp),
+                    )
+                    ModeCard(
+                        mode = viewModel.currentMode,
+                        onModeChange = viewModel::setMode,
+                    )
                 }
             }
 
             item {
-                ModeCard(
-                    mode = if (viewModel.isSniMode) "Direct" else viewModel.currentMode,
-                    onModeChange = { if (!viewModel.isSniMode) viewModel.setMode(it) },
-                    isSniMode = viewModel.isSniMode
-                )
-            }
-
-            if (!viewModel.isSniMode) {
-                item {
-                ProfileCard(
+                ProfileSummaryCard(
                     profileName = viewModel.activeProfileName,
                     proxyName = viewModel.currentProxyName,
-                    onClick = onProfileClick
+                    onClick = onProfileClick,
                 )
-            }
             }
 
             item {
                 NetworkCard(
                     ipAddress = viewModel.ipAddress,
-                    country = viewModel.country
+                    country = viewModel.country,
                 )
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(80.dp))
             }
         }
     }
 
-    if (showForceRestartDialog) {
-        AlertDialog(
-            onDismissRequest = { showForceRestartDialog = false },
-            title = { Text(stringResource(id = R.string.force_restart_core)) },
-            text = { Text(stringResource(id = R.string.force_restart_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.forceRestartCore(context)
-                        showForceRestartDialog = false
-                    }
+    OverlayDialog(
+        show = showForceRestartDialog,
+        title = stringResource(R.string.force_restart_core),
+        summary = stringResource(R.string.force_restart_confirm),
+        onDismissRequest = { showForceRestartDialog = false },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TextButton(
+                text = stringResource(R.string.cancel),
+                onClick = { showForceRestartDialog = false },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = stringResource(R.string.restart),
+                onClick = {
+                    showForceRestartDialog = false
+                    viewModel.forceRestartCore(context) { intent -> vpnPermissionLauncher.launch(intent) }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusHero(viewModel: DashboardViewModel) {
+    val running = viewModel.isVpnRunning
+    val containerColor = if (running) {
+        MiuixTheme.colorScheme.primaryContainer
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
+    val foreground = if (running) {
+        MiuixTheme.colorScheme.onPrimaryContainer
+    } else {
+        MiuixTheme.colorScheme.onSurfaceContainer
+    }
+    val accent = if (running) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        colors = CardDefaults.defaultColors(color = containerColor, contentColor = foreground),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(id = android.R.string.ok))
+                    Icon(
+                        imageVector = if (running) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(34.dp),
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForceRestartDialog = false }) {
-                    Text(stringResource(id = android.R.string.cancel))
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (viewModel.isInitFailed) {
+                            stringResource(R.string.dashboard_init_failed)
+                        } else if (running) {
+                            stringResource(R.string.clash_status_started)
+                        } else {
+                            stringResource(R.string.clash_status_stopped)
+                        },
+                        color = foreground,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = when {
+                            running && viewModel.isVpnMode -> stringResource(R.string.dashboard_vpn_active)
+                            running -> stringResource(R.string.dashboard_proxy_only_active)
+                            else -> stringResource(R.string.dashboard_tap_start_hint)
+                        },
+                        color = foreground.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                    )
+                }
+                if (running) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = formatRunningTime(viewModel.runningTime),
+                            color = foreground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.uptime),
+                            color = foreground.copy(alpha = 0.65f),
+                            fontSize = 11.sp,
+                        )
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TrafficMetric(
+                    label = stringResource(R.string.download),
+                    speed = formatSpeed(viewModel.downloadSpeed),
+                    total = formatBytes(viewModel.downloadTotal),
+                    modifier = Modifier.weight(1f),
+                )
+                TrafficMetric(
+                    label = stringResource(R.string.upload),
+                    speed = formatSpeed(viewModel.uploadSpeed),
+                    total = formatBytes(viewModel.uploadTotal),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (viewModel.isInitFailed && viewModel.errorMessage.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = viewModel.errorMessage,
+                    color = MiuixTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    maxLines = 3,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrafficMetric(
+    label: String,
+    speed: String,
+    total: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 12.sp,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = speed,
+            color = MiuixTheme.colorScheme.onSurfaceContainer,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Text(
+            text = total,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 12.sp,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
-fun StatusCard(
-    isRunning: Boolean,
-    isInitFailed: Boolean = false,
-    errorMessage: String = "",
-    downloadTotal: Long,
-    uploadTotal: Long,
-    isSniMode: Boolean = false
+private fun ModeCard(
+    mode: String,
+    onModeChange: (String) -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(),
-        colors = if (isRunning) {
-            CardDefaults.defaultColors(
-                color = if (isSniMode) Color(0xFFE0E7FF) else Color(0xFFDFFAE4)
-            )
-        } else {
-            CardDefaults.defaultColors(
-                color = Color(0xFFFFE0E0)
-            )
-        }
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (isRunning) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(38.dp, 45.dp),
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    Icon(
-                        modifier = Modifier.size(170.dp),
-                        imageVector = Icons.Rounded.CheckCircleOutline,
-                        tint = if (isSniMode) Color(0xFF6366F1) else Color(0xFF36D167),
-                        contentDescription = null
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(38.dp, 45.dp),
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    Icon(
-                        modifier = Modifier.size(170.dp),
-                        imageVector = Icons.Rounded.ErrorOutline,
-                        tint = Color(0xFFE53935),
-                        contentDescription = null
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(all = 16.dp)
-            ) {
-                Text(
-                    modifier = Modifier.fillMaxWidth(),
-                    text = when {
-                        isInitFailed -> "初始化失败"
-                        isRunning -> stringResource(id = R.string.clash_status_started)
-                        else -> stringResource(id = R.string.clash_status_stopped)
-                    },
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (isInitFailed && errorMessage.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = errorMessage,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 3
-                    )
-                } else if (isRunning) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = if (isSniMode)
-                            stringResource(id = R.string.sni_bypass_running)
-                        else
-                            stringResource(id = R.string.clash_status_forwarded_traffic).format(formatBytes(downloadTotal + uploadTotal)),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TrafficCard(
-    downloadSpeed: Long,
-    uploadSpeed: Long,
-    downloadTotal: Long,
-    uploadTotal: Long
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-    ) {
-        Column(
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.traffic_stats),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "↓ ${formatSpeed(downloadSpeed)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${stringResource(id = R.string.download)}: ${formatBytes(downloadTotal)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "↑ ${formatSpeed(uploadSpeed)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${stringResource(id = R.string.upload)}: ${formatBytes(uploadTotal)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            ModeTab(
+                text = stringResource(R.string.clash_proxy_manage_summary_rule),
+                selected = mode == "Rule",
+                onClick = { onModeChange("Rule") },
+                modifier = Modifier.weight(1f),
+            )
+            ModeTab(
+                text = stringResource(R.string.clash_proxy_manage_summary_global),
+                selected = mode == "Global",
+                onClick = { onModeChange("Global") },
+                modifier = Modifier.weight(1f),
+            )
+            ModeTab(
+                text = stringResource(R.string.clash_proxy_manage_summary_direct),
+                selected = mode == "Direct",
+                onClick = { onModeChange("Direct") },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-fun ModeCard(mode: String, onModeChange: (String) -> Unit, isSniMode: Boolean = false) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(id = R.string.clash_proxy_manage),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                ModeTab(
-                    text = stringResource(id = R.string.clash_proxy_manage_summary_rule),
-                    selected = mode == "Rule",
-                    onClick = { onModeChange("Rule") },
-                    enabled = !isSniMode
-                )
-                ModeTab(
-                    text = stringResource(id = R.string.clash_proxy_manage_summary_global),
-                    selected = mode == "Global",
-                    onClick = { onModeChange("Global") },
-                    enabled = !isSniMode
-                )
-                ModeTab(
-                    text = stringResource(id = R.string.clash_proxy_manage_summary_direct),
-                    selected = mode == "Direct",
-                    onClick = { onModeChange("Direct") },
-                    enabled = !isSniMode
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun ModeTab(text: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    androidx.compose.material3.Surface(
-        modifier = Modifier
-            .padding(4.dp)
-            .clickable(enabled = enabled) { onClick() },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        color = if (selected)
-            MaterialTheme.colorScheme.primary
-        else
-            MaterialTheme.colorScheme.surfaceVariant
+private fun ModeTab(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val background = if (selected) MiuixTheme.colorScheme.primary else Color.Transparent
+    val content = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected)
-                MaterialTheme.colorScheme.onPrimary
-            else if (enabled)
-                MaterialTheme.colorScheme.onSurfaceVariant
-            else
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            color = content,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
-fun ProfileCard(profileName: String, proxyName: String, onClick: () -> Unit = {}) {
+private fun ProfileSummaryCard(
+    profileName: String,
+    proxyName: String,
+    onClick: () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(id = R.string.clash_profiles),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
+                    text = stringResource(R.string.active_configuration),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 12.sp,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (profileName.isNotEmpty()) {
-                        if (proxyName.isNotEmpty()) {
-                            "已激活 $profileName - $proxyName"
-                        } else {
-                            stringResource(id = R.string.clash_profiles_summary_selected).format(profileName)
-                        }
-                    } else {
-                        stringResource(id = R.string.clash_profiles_summary_unselected)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = profileName.ifBlank { stringResource(R.string.clash_profiles_summary_unselected) },
+                    color = MiuixTheme.colorScheme.onSurfaceContainer,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
+                if (proxyName.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = proxyName,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                }
             }
             Icon(
-                imageVector = Icons.Default.PlayArrow,
+                imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
 }
 
 @Composable
-fun NetworkCard(ipAddress: String, country: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+private fun NetworkCard(ipAddress: String, country: String) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(18.dp),
         ) {
             Text(
-                text = stringResource(id = R.string.network_info),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = stringResource(R.string.network_info),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 12.sp,
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(id = R.string.ip_address),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = ipAddress,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Spacer(modifier = Modifier.height(10.dp))
+            InfoLine(
+                label = stringResource(R.string.ip_address),
+                value = ipAddress,
+            )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(id = R.string.country),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = country,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            InfoLine(
+                label = stringResource(R.string.country),
+                value = country,
+            )
         }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 14.sp,
+        )
+        Text(
+            text = value,
+            color = MiuixTheme.colorScheme.onSurfaceContainer,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

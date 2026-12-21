@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.github.kr328.clash.core.model.ProxyPacket
 import com.github.kr328.clash.service.ClashService
 import com.github.kr328.clash.service.IClashService
+import java.util.concurrent.CopyOnWriteArrayList
 
 object ServiceProvider {
     var service: IClashService? by mutableStateOf(null)
@@ -29,10 +30,10 @@ object ServiceProvider {
 
     private var serviceConnection: ServiceConnection? = null
     private var boundContext: Context? = null
-    private val connectionListeners = mutableListOf<(Boolean) -> Unit>()
+    private val connectionListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     fun addConnectionListener(listener: (Boolean) -> Unit) {
-        connectionListeners.add(listener)
+        connectionListeners.addIfAbsent(listener)
         if (isConnected) {
             listener(true)
         }
@@ -105,7 +106,7 @@ object ServiceProvider {
 
     fun unbind() {
         serviceConnection?.let {
-            boundContext?.unbindService(it)
+            runCatching { boundContext?.unbindService(it) }
             serviceConnection = null
             service = null
             isConnected = false

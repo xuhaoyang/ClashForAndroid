@@ -12,6 +12,7 @@ import com.github.kr328.clash.core.event.*
 import com.github.kr328.clash.core.model.GeneralPacket
 import com.github.kr328.clash.core.model.ProxyPacket
 import com.github.kr328.clash.core.utils.Log
+import com.github.kr328.clash.core.utils.HostsParser
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -28,12 +29,11 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private var clash: Clash? = null
     private var puller: ClashEventPuller? = null
     private lateinit var notification: ClashNotification
+    @Volatile
+    private var userRequestedStop = false
 
     private val clashService = object : IClashService.Stub() {
         override fun stopTunDevice() {
-            notification.setVpn(false)
-            notification.cancel()
-
             clash?.stopTunDevice()
         }
 
@@ -46,12 +46,13 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 this@ClashService.profileService.setCurrentProfileProxy(proxy, selected)
 
                 sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 Log.w("Set proxy failure", e)
 
                 this@ClashService.eventService.performErrorEvent(
                     ErrorEvent(ErrorEvent.Type.SET_PROXY_SELECTED, e.toString())
                 )
+                sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
             }
         }
 
@@ -102,6 +103,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
 
         override fun start() {
+            userRequestedStop = false
             try {
                 clash?.process?.start()
             } catch (e: Exception) {
@@ -114,21 +116,39 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
 
         override fun stop() {
+            userRequestedStop = true
             clash?.process?.stop()
         }
 
         override fun setMode(mode: String?) {
             require(mode != null)
-            clash?.setMode(mode)
+            if (clash?.process?.getProcessStatus() == ProcessEvent.STARTED) {
+                clash?.setMode(mode)
+            }
         }
 
         override fun setIPv6Enabled(enabled: Boolean) {
-            clash?.setIPv6Enabled(enabled)
+            if (clash?.process?.getProcessStatus() == ProcessEvent.STARTED) {
+                clash?.setIPv6Enabled(enabled)
+            }
+        }
+
+        override fun reloadProfile() {
+            reloadProfileInternal()
         }
 
         override fun startTunDevice(fd: ParcelFileDescriptor, mtu: Int) {
             try {
-                clash?.startTunDevice(fd.fd, mtu)
+                // Transfer descriptor ownership to the native TUN implementation.
+                // Closing the ParcelFileDescriptor as well would double-close the
+                // same fd (fdsan aborts the process).
+                val rawFd = fd.detachFd()
+                val core = clash
+                if (core == null) {
+                    ParcelFileDescriptor.adoptFd(rawFd).close()
+                    error("Clash core is not initialized")
+                }
+                core.startTunDevice(rawFd, mtu)
                 notification.setVpn(true)
                 notification.show()
             } catch (e: Exception) {
@@ -248,9 +268,21 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
-        Log.i("ClashService.onStartCommand: enter, calling process.start()")
-
-        clash?.process?.start()
+        when (intent?.action) {
+            Constants.ACTION_STOP -> {
+                Log.i("ClashService.onStartCommand: stop requested")
+                userRequestedStop = true
+                clash?.process?.stop()
+                notification.cancel()
+                stopSelf()
+            }
+            Constants.ACTION_START, null -> {
+                Log.i("ClashService.onStartCommand: start requested")
+                userRequestedStop = false
+                notification.show()
+                clash?.process?.start()
+            }
+        }
 
         return START_NOT_STICKY
     }
@@ -279,7 +311,9 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     override fun onProfileChanged(event: ProfileChangedEvent?) {
-        reloadProfile()
+        // The ClashProfileService calls preformProfileChanged(), which already
+        // queues the reload below. Reacting to our own broadcast would enqueue
+        // every profile reload twice.
     }
 
     override fun onProcessEvent(event: ProcessEvent?) {
@@ -287,7 +321,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         when (event!!) {
             ProcessEvent.STARTED -> {
                 Log.i("ClashService.onProcessEvent: STARTED, calling reloadProfile")
-                reloadProfile()
+                reloadProfileInternal()
 
                 eventService.recastEventRequirement()
             }
@@ -296,16 +330,12 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 eventService.performSpeedEvent(SpeedEvent(0, 0))
                 eventService.performBandwidthEvent(BandwidthEvent(0, 0))
 
-                notification.cancel()
-                // Don't stopSelf immediately - let TunService decide whether to restart
-                // Only stop if user explicitly requested stop (is_stopping flag)
-                val isStopping = getSharedPreferences("clash", Context.MODE_PRIVATE)
-                    .getBoolean("is_stopping", false)
-                if (isStopping) {
-                    Log.i("ClashService.onProcessEvent: STOPPED, user requested stop, stopping self")
+                if (userRequestedStop) {
+                    Log.i("ClashService.onProcessEvent: STOPPED by user")
+                    notification.cancel()
                     stopSelf()
                 } else {
-                    Log.i("ClashService.onProcessEvent: STOPPED, keeping service alive for error reporting")
+                    Log.i("ClashService.onProcessEvent: STOPPED unexpectedly, keeping service alive for recovery")
                 }
             }
         }
@@ -313,10 +343,15 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         sendBroadcast(Intent(Constants.CLASH_PROCESS_BROADCAST_ACTION).setPackage(packageName))
     }
 
-    private fun reloadProfile() {
+    private fun reloadProfileInternal() {
         executor.submit {
             Log.i("ClashService.reloadProfile: enter")
+            if (clash?.process?.getProcessStatus() != ProcessEvent.STARTED) {
+                Log.i("ClashService.reloadProfile: core is stopped; the active profile will load after start()")
+                return@submit
+            }
             val active = profileService.queryActiveProfile()
+            val hosts = HostsParser.parse(settingService.customHosts).hosts
 
             if (active == null) {
                 Log.w("ClashService.reloadProfile: no active profile")
@@ -324,14 +359,19 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 // Core was already marked STARTED by ClashProcess.start()
                 // Try to init core with default config so basic functionality works
                 try {
-                    clash?.initCoreDefault()
+                    clash?.initCoreDefault(hosts)
                     Log.i("ClashService.reloadProfile: core initialized with default config")
-                    eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "未选择配置文件，核心以默认配置启动"))
+                    eventService.performLogEvent(
+                        LogEvent(
+                            LogEvent.Level.INFO,
+                            "No active profile; core started with the default configuration"
+                        )
+                    )
                     eventService.performProfileReloadEvent(ProfileReloadEvent())
                     sendBroadcast(Intent(Constants.CLASH_PROFILE_CHANGED_ACTION).setPackage(packageName))
                 } catch (e: Exception) {
                     Log.e("ClashService.reloadProfile: default init failed", e)
-                    eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "初始化失败: ${e.message}"))
+                    eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "Initialization failed: ${e.message}"))
                 }
                 return@submit
             }
@@ -348,7 +388,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 clash?.let {
                     val remove = it.loadProfile(
                         File(active.file),
-                        selectedProxies
+                        selectedProxies,
+                        hosts
                     )
 
                     profileService.removeCurrentProfileProxy(remove)
@@ -373,7 +414,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             } catch (e: Exception) {
                 // Don't stop the core - keep running so user sees error state
                 Log.w("Load profile failure", e)
-                eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "配置加载失败: ${e.message ?: "Unknown"}"))
+                eventService.performErrorEvent(ErrorEvent(ErrorEvent.Type.PROFILE_LOAD, "Failed to load profile: ${e.message ?: "Unknown"}"))
             }
         }
     }
@@ -384,7 +425,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     override fun preformProfileChanged() {
         eventService.performProfileChangedEvent(ProfileChangedEvent())
-        reloadProfile()
+        reloadProfileInternal()
     }
 
     override fun onLogPulled(event: LogEvent) {

@@ -1,23 +1,23 @@
 package com.github.kr328.clash.ui.screens
 
-import androidx.compose.foundation.clickable
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,170 +27,200 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
+import com.github.kr328.clash.ui.components.GlassBackButton
+import com.github.kr328.clash.ui.components.GlassIconAction
+import com.github.kr328.clash.ui.components.GlassPage
 import com.github.kr328.clash.viewmodel.CustomHostsViewModel
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun CustomHostsScreen(onBack: () -> Unit) {
+fun CustomHostsScreen(
+    backdrop: LayerBackdrop,
+    bottomInset: Dp,
+    onBack: () -> Unit,
+) {
     val viewModel: CustomHostsViewModel = viewModel()
     val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
     var hostsText by remember { mutableStateOf("") }
-    var isSaving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        viewModel.setContext(context)
+    LaunchedEffect(viewModel) {
+        viewModel.startObserving()
     }
-
     LaunchedEffect(viewModel.customHosts) {
         hostsText = viewModel.customHosts
     }
+    val validation = remember(hostsText) { viewModel.validate(hostsText) }
 
     fun saveHosts() {
-        if (isSaving) return
-        isSaving = true
+        if (viewModel.isSaving) return
         viewModel.saveHosts(hostsText) { success, message ->
-            isSaving = false
             if (success) {
-                android.widget.Toast.makeText(context, "保存成功", android.widget.Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.hosts_saved, message), Toast.LENGTH_SHORT).show()
             } else {
-                android.widget.Toast.makeText(context, "保存失败: $message", android.widget.Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.hosts_save_failed, message), Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = stringResource(id = R.string.custom_hosts_title),
-                largeTitle = stringResource(id = R.string.custom_hosts_title),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .clickable { onBack() },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                },
-                actions = {
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .clickable { saveHosts() },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "保存",
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
+    GlassPage(
+        title = stringResource(id = R.string.custom_hosts_title),
+        largeTitle = stringResource(id = R.string.custom_hosts_title),
+        subtitle = if (validation.isValid) {
+            stringResource(R.string.hosts_entry_count, validation.hosts.size)
+        } else {
+            stringResource(R.string.hosts_error_count, validation.errors.size)
+        },
+        backdrop = backdrop,
+        scrollBehavior = scrollBehavior,
+        navigationIcon = { GlassBackButton(onClick = onBack) },
+        actions = {
+            GlassIconAction(
+                onClick = { saveHosts() },
+                icon = Icons.Default.Check,
+                contentDescription = stringResource(R.string.save_hosts),
             )
-        }
+        },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = innerPadding.calculateTopPadding() + 10.dp,
+                end = 16.dp,
+                bottom = bottomInset + 30.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                SmallTitle(text = stringResource(id = R.string.custom_hosts_input))
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(16.dp),
                     ) {
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = hostsText,
-                            onValueChange = { hostsText = it },
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.custom_hosts_input),
+                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (validation.isValid) {
+                                Text(
+                                    text = stringResource(R.string.hosts_valid),
+                                    color = MiuixTheme.colorScheme.primary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.hosts_invalid),
+                                    color = MiuixTheme.colorScheme.error,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(top = 10.dp)
                                 .height(300.dp),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            decorationBox = { innerTextField ->
-                                androidx.compose.foundation.layout.Box(
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
+                        ) {
+                            BasicTextField(
+                                value = hostsText,
+                                onValueChange = { hostsText = it },
+                                modifier = Modifier.fillMaxSize(),
+                                textStyle = MiuixTheme.textStyles.body1.copy(
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                ),
+                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                                decorationBox = { innerTextField ->
                                     if (hostsText.isEmpty()) {
                                         Text(
                                             text = stringResource(id = R.string.custom_hosts_hint),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            fontSize = 14.sp,
                                         )
                                     }
                                     innerTextField()
+                                },
+                            )
+                        }
+                        if (!validation.isValid) {
+                            Column(
+                                modifier = Modifier.padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                validation.errors.take(4).forEach { error ->
+                                    Text(
+                                        text = error,
+                                        color = MiuixTheme.colorScheme.error,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                if (validation.errors.size > 4) {
+                                    Text(
+                                        text = "+${validation.errors.size - 4}",
+                                        color = MiuixTheme.colorScheme.error,
+                                        fontSize = 12.sp,
+                                    )
                                 }
                             }
-                        )
+                        }
                     }
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(id = R.string.custom_hosts_format_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium
+                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 10.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(id = R.string.custom_hosts_format_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.padding(top = 10.dp),
                         )
                     }
                 }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

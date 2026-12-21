@@ -48,6 +48,10 @@ class Clash(
 
     private var requestId = 0L
     private val requestCallbacks = ConcurrentHashMap<String, (String) -> Unit>()
+    @Volatile
+    private var speedThread: Thread? = null
+    @Volatile
+    private var bandwidthThread: Thread? = null
 
     val process = ClashProcess(this, listener)
 
@@ -106,11 +110,34 @@ class Clash(
             }
         }
 
+        val deadline = System.currentTimeMillis() + timeout
         synchronized(lock) {
-            lock.wait(timeout)
+            while (result == null) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0) break
+                lock.wait(remaining)
+            }
         }
 
         return result
+    }
+
+    private fun sendActionChecked(method: String, data: String? = null, timeout: Long = 15000): String {
+        val result = sendActionSync(method, data, timeout)
+            ?: throw IOException("Timed out waiting for $method")
+        val json = lenientJson.parseToJsonElement(result) as? JsonObject
+            ?: throw IOException("Invalid response for $method")
+        val code = json["code"]?.jsonPrimitive?.content?.toIntOrNull() ?: -1
+        val dataElement = json["data"]
+        val message = when {
+            dataElement == null -> ""
+            dataElement is JsonPrimitive && dataElement.isString -> dataElement.content
+            else -> dataElement.toString()
+        }
+        if (code != 0 || message.isNotBlank()) {
+            throw IOException(message.ifBlank { "$method failed" })
+        }
+        return message
     }
 
     private fun handleEvent(result: String) {
@@ -160,8 +187,15 @@ class Clash(
         }
     }
 
-    fun loadProfile(file: File, selected: Map<String, String>): List<String> {
+    fun loadProfile(
+        file: File,
+        selected: Map<String, String>,
+        hosts: Map<String, String> = emptyMap()
+    ): List<String> {
         return try {
+            if (!file.isFile || file.length() == 0L) {
+                throw IOException("Profile file is missing or empty")
+            }
             val configContent = file.readText()
             Log.i("LoadProfile: Original file: ${file.absolutePath}, size: ${configContent.length}")
             Log.i("LoadProfile: First 500 chars: ${configContent.take(500)}")
@@ -171,19 +205,12 @@ class Clash(
             configFile.writeText(configContent)
             Log.i("LoadProfile: Config written to: ${configFile.absolutePath}")
 
-            val mmdbFile = File(clashDir, "geoip.metadb")
-            if (!mmdbFile.exists()) {
-                Log.i("LoadProfile: MMDB file not found, attempting to download...")
-                downloadMMDB(mmdbFile)
-            }
+            // mihomo downloads geodata on demand when a rule actually needs it.
+            // Doing an unconditional pre-download here blocked startup for every
+            // profile (and for the empty default config) when GitHub was slow.
+            removeEmptyGeoFiles()
 
-            val geositeFile = File(clashDir, "GeoSite.dat")
-            if (!geositeFile.exists()) {
-                Log.i("LoadProfile: GeoSite.dat file not found, attempting to download...")
-                downloadGeoSite(geositeFile)
-            }
-
-            quickSetupCore(selected)
+            quickSetupCore(selected, hosts)
 
             emptyList()
         } catch (e: Exception) {
@@ -196,22 +223,30 @@ class Clash(
      * Initialize core with default config (no profile file).
      * Used when no active profile is set but core needs to run.
      */
-    fun initCoreDefault() {
+    fun initCoreDefault(hosts: Map<String, String> = emptyMap()) {
         Log.i("initCoreDefault: initializing core with default config")
-        val mmdbFile = File(clashDir, "geoip.metadb")
-        if (!mmdbFile.exists()) {
-            Log.i("initCoreDefault: MMDB file not found, attempting to download...")
-            downloadMMDB(mmdbFile)
-        }
-        val geositeFile = File(clashDir, "GeoSite.dat")
-        if (!geositeFile.exists()) {
-            Log.i("initCoreDefault: GeoSite.dat file not found, attempting to download...")
-            downloadGeoSite(geositeFile)
-        }
-        quickSetupCore(emptyMap())
+        removeEmptyGeoFiles()
+        val dir = File(clashDir).apply { mkdirs() }
+        File(dir, "config.yaml").writeText(
+            """
+            mixed-port: 0
+            allow-lan: false
+            mode: rule
+            log-level: info
+            ipv6: false
+            """.trimIndent()
+        )
+        quickSetupCore(emptyMap(), hosts)
     }
 
-    private fun quickSetupCore(selected: Map<String, String>) {
+    private fun removeEmptyGeoFiles() {
+        listOf("geoip.metadb", "GeoSite.dat", "Country.mmdb", "GeoIP.dat").forEach { name ->
+            val file = File(clashDir, name)
+            if (file.exists() && file.length() == 0L) file.delete()
+        }
+    }
+
+    private fun quickSetupCore(selected: Map<String, String>, hosts: Map<String, String> = emptyMap()) {
         val initParams = InitParams(
             homeDir = clashDir,
             version = 31
@@ -219,7 +254,8 @@ class Clash(
 
         val setupParams = SetupParams(
             testUrl = DEFAULT_URL_TEST_URL,
-            selectedMap = selected
+            selectedMap = selected,
+            hosts = hosts
         )
 
         Log.i("quickSetupCore: enter, clashDir=$clashDir, exists=${File(clashDir).exists()}")
@@ -260,97 +296,24 @@ class Clash(
             }
         }
 
+        val deadline = System.currentTimeMillis() + 15000
         synchronized(lock) {
-            lock.wait(15000)
+            while (error == null) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0) break
+                lock.wait(remaining)
+            }
         }
 
+        if (error == null) {
+            throw IOException("Timed out while loading the Clash configuration")
+        }
         if (error != null && error!!.isNotEmpty()) {
             Log.e("quickSetupCore: setup failed with error: $error")
             throw IOException("Setup failed: $error")
         }
 
         Log.i("quickSetupCore: core setup completed successfully")
-        // Start receiving Go core logs
-        sendAction("startLog")
-        Log.i("quickSetupCore: startLog sent to receive Go core logs")
-    }
-
-    private fun downloadMMDB(mmdbFile: File) {
-        val keccakUrl = "https://hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
-        val originalUrl = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
-        val proxyUrl = "https://gh-proxy.com/$originalUrl"
-
-        fun tryDownload(urlStr: String, label: String): Boolean {
-            return try {
-                Log.i("Downloading MMDB from $label: $urlStr")
-                val url = java.net.URL(urlStr)
-                val connection = url.openConnection() as java.net.HttpURLConnection
-                connection.connectTimeout = 30000
-                connection.readTimeout = 60000
-                connection.requestMethod = "GET"
-
-                val inputStream = connection.inputStream
-                val outputStream = mmdbFile.outputStream()
-                inputStream.copyTo(outputStream)
-                inputStream.close()
-                outputStream.close()
-                connection.disconnect()
-
-                Log.i("MMDB downloaded successfully from $label: ${mmdbFile.length()} bytes")
-                true
-            } catch (e: Exception) {
-                Log.w("Failed to download MMDB from $label: ${e.message}")
-                false
-            }
-        }
-
-        if (!tryDownload(keccakUrl, "Keccak")) {
-            if (!tryDownload(proxyUrl, "GitHub Proxy")) {
-                if (!tryDownload(originalUrl, "GitHub")) {
-                    Log.w("All MMDB download attempts failed, using empty placeholder")
-                    mmdbFile.writeBytes(ByteArray(0))
-                }
-            }
-        }
-    }
-
-    private fun downloadGeoSite(geositeFile: File) {
-        val keccakUrl = "https://hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
-        val originalUrl = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
-        val proxyUrl = "https://gh-proxy.com/$originalUrl"
-
-        fun tryDownload(urlStr: String, label: String): Boolean {
-            return try {
-                Log.i("Downloading GeoSite.dat from $label: $urlStr")
-                val url = java.net.URL(urlStr)
-                val connection = url.openConnection() as java.net.HttpURLConnection
-                connection.connectTimeout = 30000
-                connection.readTimeout = 60000
-                connection.requestMethod = "GET"
-
-                val inputStream = connection.inputStream
-                val outputStream = geositeFile.outputStream()
-                inputStream.copyTo(outputStream)
-                inputStream.close()
-                outputStream.close()
-                connection.disconnect()
-
-                Log.i("GeoSite.dat downloaded successfully from $label: ${geositeFile.length()} bytes")
-                true
-            } catch (e: Exception) {
-                Log.w("Failed to download GeoSite.dat from $label: ${e.message}")
-                false
-            }
-        }
-
-        if (!tryDownload(keccakUrl, "Keccak")) {
-            if (!tryDownload(proxyUrl, "GitHub Proxy")) {
-                if (!tryDownload(originalUrl, "GitHub")) {
-                    Log.w("All GeoSite.dat download attempts failed, using empty placeholder")
-                    geositeFile.writeBytes(ByteArray(0))
-                }
-            }
-        }
     }
 
     fun queryGeneral(): GeneralPacket {
@@ -365,8 +328,10 @@ class Clash(
                     val config = lenientJson.decodeFromJsonElement(Config.serializer(), data)
                     GeneralPacket(
                         GeneralPacket.Ports(
-                            config.mixedPort ?: 0,
-                            0, 0, 0
+                            config.port ?: 0,
+                            config.socksPort ?: 0,
+                            0,
+                            config.mixedPort ?: 0
                         ),
                         GeneralPacket.Mode.valueOf(config.mode?.uppercase() ?: "DIRECT")
                     )
@@ -445,34 +410,27 @@ class Clash(
             "group-name" to key,
             "proxy-name" to value
         )
-        sendAction("changeProxy", defaultJson.encodeToString(params))
+        sendActionChecked("changeProxy", defaultJson.encodeToString(params), timeout = 10000)
     }
 
     fun setMode(mode: String) {
         val modeValue = mode.lowercase()
         Log.i("setMode: setting mode to $modeValue")
-        sendAction("updateConfig", buildJsonObject {
+        sendActionChecked("updateConfig", buildJsonObject {
             put("mode", modeValue)
         }.toString())
     }
 
     fun setIPv6Enabled(enabled: Boolean) {
         Log.i("setIPv6Enabled: setting ipv6 to $enabled")
-        sendAction("updateConfig", buildJsonObject {
+        sendActionChecked("updateConfig", buildJsonObject {
             put("ipv6", enabled)
         }.toString())
     }
 
-    fun setHosts(hosts: Map<String, String>) {
-        Log.i("setHosts: setting ${hosts.size} hosts")
-        val hostsJson = buildJsonObject {
-            hosts.forEach { (key, value) ->
-                put(key, value)
-            }
-        }
-        sendAction("updateConfig", buildJsonObject {
-            put("hosts", hostsJson)
-        }.toString())
+    fun shutdown() {
+        Log.i("shutdown: stopping listeners and releasing core resources")
+        sendActionSync("shutdown", timeout = 5000)
     }
 
     fun startUrlTest(proxies: List<String>, callback: (String, Long) -> Unit) {
@@ -572,6 +530,7 @@ class Clash(
     }
 
     fun pullSpeedEvent(callback: (SpeedEvent) -> Unit) {
+        if (speedThread?.isAlive == true) return
         val thread = Thread {
             while (!Thread.currentThread().isInterrupted) {
                 try {
@@ -581,20 +540,33 @@ class Clash(
                         callback(SpeedEvent(traffic.up, traffic.down))
                     }
                     Thread.sleep(1000)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
                 } catch (e: Exception) {
                     Log.w("Pull speed failed", e)
-                    Thread.sleep(1000)
+                    runCatching { Thread.sleep(1000) }
                 }
             }
         }
+        speedThread = thread
         thread.start()
+    }
+
+    fun stopSpeedPulling() {
+        speedThread?.interrupt()
+        speedThread = null
     }
 
     fun pullLogsEvent(callback: (LogEvent) -> Unit) {
         sendAction("startLog")
     }
 
+    fun stopLogsEvent() {
+        sendAction("stopLog")
+    }
+
     fun pullBandwidthEvent(callback: (BandwidthEvent) -> Unit) {
+        if (bandwidthThread?.isAlive == true) return
         val thread = Thread {
             Log.i("pullBandwidthEvent: thread started")
             while (!Thread.currentThread().isInterrupted) {
@@ -609,20 +581,31 @@ class Clash(
                         Log.i("pullBandwidthEvent: result is null or empty")
                     }
                     Thread.sleep(1000)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
                 } catch (e: Exception) {
                     Log.w("Pull bandwidth failed", e)
-                    Thread.sleep(1000)
+                    runCatching { Thread.sleep(1000) }
                 }
             }
             Log.i("pullBandwidthEvent: thread stopped")
         }
+        bandwidthThread = thread
         thread.start()
+    }
+
+    fun stopBandwidthPulling() {
+        bandwidthThread?.interrupt()
+        bandwidthThread = null
     }
 }
 
 @kotlinx.serialization.Serializable
 data class Config(
     val mode: String? = null,
+    val port: Int? = null,
+    @kotlinx.serialization.SerialName("socks-port")
+    val socksPort: Int? = null,
     @kotlinx.serialization.SerialName("mixed-port")
     val mixedPort: Int? = null,
     @kotlinx.serialization.SerialName("allow-lan")
@@ -676,5 +659,6 @@ data class SetupParams(
     @kotlinx.serialization.SerialName("test-url")
     val testUrl: String,
     @kotlinx.serialization.SerialName("selected-map")
-    val selectedMap: Map<String, String>
+    val selectedMap: Map<String, String>,
+    val hosts: Map<String, String> = emptyMap()
 )

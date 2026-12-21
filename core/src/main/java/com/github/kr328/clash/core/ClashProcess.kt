@@ -58,6 +58,7 @@ class ClashProcess(
         }
 
         try {
+            clash.shutdown()
             GoBridge.call {
                 Core.stopTun()
                 Core.forceGC()

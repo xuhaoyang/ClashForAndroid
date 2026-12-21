@@ -86,10 +86,15 @@ func handleForceGC() {
 }
 
 func handleShutdown() bool {
+	if !isInit {
+		isRunning = false
+		return true
+	}
 	stopListeners()
 	executor.Shutdown()
 	handleForceGC()
 	isInit = false
+	isRunning = false
 	return true
 }
 

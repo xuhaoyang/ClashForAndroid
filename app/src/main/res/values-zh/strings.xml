@@ -56,7 +56,7 @@
     <string name="clash_import_file_empty_path">路径为空</string>
     <string name="clash_profile_invalid">配置无效: %s</string>
 
-    <string name="clash_proxy_group_title">%s - %s</string>
+    <string name="clash_proxy_group_title">%1$s - %2$s</string>
 
     <string name="application_setting_title">设置</string>
     <string name="application_setting_application">应用</string>
@@ -167,4 +167,87 @@
     <string name="custom_hosts_hint">在此输入hosts条目...</string>
     <string name="custom_hosts_format_title">格式说明</string>
     <string name="custom_hosts_format_desc">格式：IP地址 域名\n\n示例：\n1.2.3.4 example.com\n5.6.7.8 test.org\n\n以#开头的行视为注释。</string>
+
+    <string name="back">返回</string>
+    <string name="loading">加载中…</string>
+    <string name="save">保存</string>
+    <string name="remove">删除</string>
+    <string name="restart">重新启动</string>
+    <string name="uptime">运行时长</string>
+    <string name="stop_proxy">停止</string>
+    <string name="save_hosts">保存 Hosts</string>
+    <string name="clear_logs">清空日志</string>
+    <string name="more_actions">更多操作</string>
+    <string name="import_file">选择文件</string>
+    <string name="import_action">导入</string>
+    <string name="open_project_page">打开项目主页</string>
+    <string name="timeout">超时</string>
+
+    <string name="proxy_mode_title">代理模式</string>
+    <string name="dashboard_running_subtitle">保护已生效</string>
+    <string name="dashboard_stopped_subtitle">点击启动即可连接</string>
+    <string name="dashboard_init_failed">启动失败</string>
+    <string name="dashboard_vpn_active">VPN 正在接管设备流量</string>
+    <string name="dashboard_proxy_only_active">核心正在仅代理模式下运行</string>
+    <string name="dashboard_tap_start_hint">选择代理模式并启动</string>
+    <string name="active_configuration">当前配置</string>
+
+    <string name="proxy_groups_count">%d 个代理组</string>
+    <string name="proxy_no_groups_subtitle">暂无代理组</string>
+    <string name="proxies_empty">暂无代理组</string>
+    <string name="proxies_empty_hint">请先导入并激活一个配置文件</string>
+    <string name="proxies_service_disconnected">服务未连接</string>
+    <string name="proxies_service_disconnected_hint">正在等待 Clash 服务连接</string>
+
+    <string name="profiles_count">%d 个配置文件</string>
+    <string name="profiles_connecting">正在连接 Clash 服务…</string>
+    <string name="profiles_empty_title">还没有配置文件</string>
+    <string name="profiles_empty_hint">添加订阅链接或导入 YAML 配置</string>
+    <string name="profile_never_updated">尚未更新</string>
+    <string name="profile_expires">到期 %s</string>
+    <string name="profile_remove_confirm">删除“%s”？导入的配置文件也会一并删除。</string>
+
+    <string name="logs_count">%d 条日志</string>
+    <string name="logs_empty_title">暂无日志</string>
+    <string name="logs_empty_hint">启动核心后即可查看实时运行日志</string>
+
+    <string name="hosts_valid">格式正确</string>
+    <string name="hosts_invalid">需要修正</string>
+    <string name="hosts_entry_count">%d 条记录</string>
+    <string name="hosts_error_count">%d 个问题</string>
+    <string name="hosts_saved">已保存 · %s 条记录</string>
+    <string name="hosts_save_failed">保存失败：%s</string>
+
+    <string name="theme_title">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="language_english">English</string>
+    <string name="vpn_settings_apply_hint">VPN 接口设置（IPv6、私有网络、访问控制）将在下次建立 VPN 连接时生效。</string>
+
+    <string name="access_selected_count">已选择 %d 个应用</string>
+    <string name="about_version">版本 %s</string>
+    <string name="about_device_model">设备型号</string>
+    <string name="about_android_version">Android 版本</string>
+    <string name="about_app_version">应用版本</string>
+    <string name="about_author_name">极犽</string>
+    <string name="about_avatar_description">开发者头像</string>
+    <string name="open_source_title">使用的开源项目</string>
+    <string name="open_source_summary">Clash Ultra 所依赖的库与项目</string>
+    <string name="open_source_licenses_title">开源项目与许可</string>
+    <string name="open_source_licenses_summary">查看本项目使用的开源库</string>
+    <string name="about_license_note">Clash Ultra 是基于 GPL-3.0 许可的自由软件。本界面由 Miuix 提供 HyperOS 风格的 Compose 组件。</string>
+    <string name="oss_miuix_desc">具有 HyperOS 设计语言的 Compose UI 组件库</string>
+    <string name="oss_clash_desc">Clash for Android 的基础实现</string>
+    <string name="oss_flclash_desc">提供了 FlClash 的部分特性和代理支持</string>
+    <string name="oss_mihomo_desc">mihomo 代理内核</string>
+    <string name="oss_compose_desc">Android 现代声明式 UI 工具包</string>
+    <string name="oss_room_desc">本地配置文件数据库</string>
+    <string name="oss_coil_desc">Android 与 Compose 图片加载库</string>
+    <string name="oss_serialization_desc">Kotlin 友好的 JSON 序列化库</string>
+
+    <string name="clash_start_service_starting">正在启动 Clash Ultra…</string>
+    <string name="clash_start_service_vpn_permission_hint">点击以允许 VPN 权限并启动</string>
 </resources>

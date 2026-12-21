@@ -18,7 +18,6 @@ import (
 	"github.com/metacubex/mihomo/constant/features"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub"
-	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/log"
@@ -282,7 +281,20 @@ func applyConfig(params *SetupParams) error {
 
 	log.Infoln("[APP] applyConfig: Config content preview (first 500 chars):", string(buf[:min(len(buf), 500)]))
 
-	currentConfig, err = executor.ParseWithBytes(buf)
+	rawConfig, unmarshalErr := config.UnmarshalRawConfig(buf)
+	if unmarshalErr != nil {
+		err = unmarshalErr
+	} else {
+		if len(params.Hosts) > 0 {
+			if rawConfig.Hosts == nil {
+				rawConfig.Hosts = make(map[string]any)
+			}
+			for domain, ip := range params.Hosts {
+				rawConfig.Hosts[domain] = ip
+			}
+		}
+		currentConfig, err = config.ParseRawConfig(rawConfig)
+	}
 	if err != nil {
 		log.Errorln("[APP] applyConfig: Failed to parse config:", err.Error())
 		currentConfig, _ = config.ParseRawConfig(config.DefaultRawConfig())

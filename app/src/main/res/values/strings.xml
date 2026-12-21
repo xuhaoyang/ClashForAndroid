@@ -169,4 +169,87 @@
     <string name="custom_hosts_hint">Enter hosts entries here...</string>
     <string name="custom_hosts_format_title">Format</string>
     <string name="custom_hosts_format_desc">Format: IP_address hostname\n\nExample:\n1.2.3.4 example.com\n5.6.7.8 test.org\n\nLines starting with # are treated as comments.</string>
+
+    <string name="back">Back</string>
+    <string name="loading">Loading…</string>
+    <string name="save">Save</string>
+    <string name="remove">Remove</string>
+    <string name="restart">Restart</string>
+    <string name="uptime">Uptime</string>
+    <string name="stop_proxy">Stop</string>
+    <string name="save_hosts">Save hosts</string>
+    <string name="clear_logs">Clear logs</string>
+    <string name="more_actions">More actions</string>
+    <string name="import_file">Choose file</string>
+    <string name="import_action">Import</string>
+    <string name="open_project_page">Open project page</string>
+    <string name="timeout">Timeout</string>
+
+    <string name="proxy_mode_title">Proxy mode</string>
+    <string name="dashboard_running_subtitle">Protection is active</string>
+    <string name="dashboard_stopped_subtitle">Tap start to connect</string>
+    <string name="dashboard_init_failed">Startup failed</string>
+    <string name="dashboard_vpn_active">VPN is routing device traffic</string>
+    <string name="dashboard_proxy_only_active">Core is running in proxy-only mode</string>
+    <string name="dashboard_tap_start_hint">Choose a proxy mode and start</string>
+    <string name="active_configuration">Active configuration</string>
+
+    <string name="proxy_groups_count">%d groups</string>
+    <string name="proxy_no_groups_subtitle">No groups yet</string>
+    <string name="proxies_empty">No proxy groups</string>
+    <string name="proxies_empty_hint">Import and activate a profile to load proxies</string>
+    <string name="proxies_service_disconnected">Service unavailable</string>
+    <string name="proxies_service_disconnected_hint">Waiting for the Clash service to connect</string>
+
+    <string name="profiles_count">%d profiles</string>
+    <string name="profiles_connecting">Connecting to the Clash service…</string>
+    <string name="profiles_empty_title">No profiles yet</string>
+    <string name="profiles_empty_hint">Add a subscription URL or import a YAML config</string>
+    <string name="profile_never_updated">Not updated yet</string>
+    <string name="profile_expires">Expires %s</string>
+    <string name="profile_remove_confirm">Delete “%s”? The imported config file will also be removed.</string>
+
+    <string name="logs_count">%d entries</string>
+    <string name="logs_empty_title">No logs yet</string>
+    <string name="logs_empty_hint">Start the core to see live runtime logs</string>
+
+    <string name="hosts_valid">Valid</string>
+    <string name="hosts_invalid">Needs attention</string>
+    <string name="hosts_entry_count">%d entries</string>
+    <string name="hosts_error_count">%d issues</string>
+    <string name="hosts_saved">Saved · %s entries</string>
+    <string name="hosts_save_failed">Could not save: %s</string>
+
+    <string name="theme_title">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="language_english">English</string>
+    <string name="vpn_settings_apply_hint">VPN interface changes (IPv6, private network, access control) take effect on the next VPN connection.</string>
+
+    <string name="access_selected_count">%d apps selected</string>
+    <string name="about_version">Version %s</string>
+    <string name="about_device_model">Device</string>
+    <string name="about_android_version">Android</string>
+    <string name="about_app_version">App version</string>
+    <string name="about_author_name">极犽</string>
+    <string name="about_avatar_description">Developer avatar</string>
+    <string name="open_source_title">Open source projects</string>
+    <string name="open_source_summary">Libraries and projects that power Clash Ultra</string>
+    <string name="open_source_licenses_title">Open source &amp; licenses</string>
+    <string name="open_source_licenses_summary">The libraries used by this app</string>
+    <string name="about_license_note">Clash Ultra is free software licensed under GPL-3.0. Miuix provides the HyperOS-style Compose components used by this interface.</string>
+    <string name="oss_miuix_desc">Compose UI components with a HyperOS design language</string>
+    <string name="oss_clash_desc">The Clash for Android foundation</string>
+    <string name="oss_flclash_desc">Additional FlClash features and proxy support</string>
+    <string name="oss_mihomo_desc">The mihomo proxy core</string>
+    <string name="oss_compose_desc">Android’s modern declarative UI toolkit</string>
+    <string name="oss_room_desc">Local profile database</string>
+    <string name="oss_coil_desc">Image loading for Android and Compose</string>
+    <string name="oss_serialization_desc">Kotlin-friendly JSON serialization</string>
+
+    <string name="clash_start_service_starting">Starting Clash Ultra…</string>
+    <string name="clash_start_service_vpn_permission_hint">Tap to allow VPN access and start</string>
 </resources>

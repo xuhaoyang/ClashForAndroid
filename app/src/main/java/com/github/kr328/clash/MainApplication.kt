@@ -3,6 +3,7 @@ package com.github.kr328.clash
 import android.app.Application
 import android.content.Context
 import com.github.kr328.clash.core.utils.Log
+import com.github.kr328.clash.ui.theme.ThemeController
 
 class MainApplication : Application() {
     companion object {
@@ -27,5 +28,6 @@ class MainApplication : Application() {
         super.onCreate()
 
         Log.i("Application started")
+        ThemeController.initialize(this)
     }
 }

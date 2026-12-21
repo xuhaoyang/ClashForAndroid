@@ -7,11 +7,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
+import top.yukonga.miuix.kmp.theme.ThemeController as MiuixThemeController
 
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF1E4376),
@@ -67,22 +68,16 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun ClashUltraTheme(
-    darkTheme: Boolean = ThemeController.isDarkMode,
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = ThemeController.isDark(ThemeController.mode, systemDark)
+    val context = LocalContext.current
+    val colorScheme = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colorSchemeMode = if (darkTheme) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight
+    val controller = remember(colorSchemeMode) { MiuixThemeController(colorSchemeMode = colorSchemeMode) }
 
-    MiuixTheme(
-        colors = if (darkTheme) miuixDarkColorScheme() else miuixLightColorScheme()
-    ) {
+    MiuixTheme(controller = controller) {
         MaterialTheme(
             colorScheme = colorScheme,
             content = content

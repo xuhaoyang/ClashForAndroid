@@ -1,61 +1,110 @@
 package com.github.kr328.clash.viewmodel
 
-import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.utils.HostsParseResult
+import com.github.kr328.clash.core.utils.HostsParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class CustomHostsViewModel : ViewModel() {
     var customHosts by mutableStateOf("")
         private set
 
-    private var context: Context? = null
-    private lateinit var preferences: SharedPreferences
+    var isLoading by mutableStateOf(true)
+        private set
 
-    fun setContext(context: Context) {
-        this.context = context.applicationContext
-        preferences = context.getSharedPreferences("custom_hosts", Context.MODE_PRIVATE)
-        loadSettings()
+    var isSaving by mutableStateOf(false)
+        private set
+
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+
+    var validationErrors by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    private var connectionListener: ((Boolean) -> Unit)? = null
+
+    fun startObserving() {
+        if (connectionListener != null) return
+        val listener: (Boolean) -> Unit = { connected ->
+            if (connected) loadHosts()
+        }
+        connectionListener = listener
+        ServiceProvider.addConnectionListener(listener)
     }
 
-    private fun loadSettings() {
-        customHosts = preferences.getString("hosts_content", "") ?: ""
-    }
-
-    fun saveHosts(hosts: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        customHosts = hosts
-        preferences.edit().putString("hosts_content", hosts).apply()
-        applyHosts(hosts, onResult)
-    }
-
-    private fun applyHosts(hosts: String, onResult: (Boolean, String) -> Unit) {
+    fun loadHosts() {
         viewModelScope.launch(Dispatchers.IO) {
+            val service = ServiceProvider.service
+            if (service == null) {
+                withContext(Dispatchers.Main) {
+                    isLoading = false
+                    errorMessage = "Service is not connected"
+                }
+                return@launch
+            }
             try {
-                val hostsMap = mutableMapOf<String, String>()
-                if (hosts.isNotEmpty()) {
-                    hosts.lines().forEach { line ->
-                        val trimmed = line.trim()
-                        if (trimmed.isNotEmpty() && !trimmed.startsWith("#") && trimmed.contains(" ")) {
-                            val parts = trimmed.split("\\s+".toRegex(), limit = 2)
-                            if (parts.size == 2) {
-                                hostsMap[parts[1].trim()] = parts[0].trim()
-                            }
-                        }
-                    }
+                val content = service.settingService.getCustomHosts()
+                withContext(Dispatchers.Main) {
+                    customHosts = content
+                    errorMessage = null
+                    isLoading = false
                 }
-                Clash.instance?.let { clash ->
-                    clash.setHosts(hostsMap)
-                }
-                onResult(true, "")
             } catch (e: Exception) {
-                onResult(false, e.message ?: "Unknown error")
+                withContext(Dispatchers.Main) {
+                    isLoading = false
+                    errorMessage = e.message ?: "Unable to load custom hosts"
+                }
             }
         }
+    }
+
+    fun validate(text: String): HostsParseResult {
+        return HostsParser.parse(text)
+    }
+
+    fun saveHosts(text: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        if (isSaving) return
+
+        val parsed = HostsParser.parse(text)
+        validationErrors = parsed.errors
+        if (!parsed.isValid) {
+            onResult(false, parsed.errors.firstOrNull() ?: "Invalid hosts content")
+            return
+        }
+
+        isSaving = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.settingService.setCustomHosts(text)
+                // Reloading applies the hosts map to the active core configuration
+                // immediately; no second app-process copy of the core is involved.
+                service.reloadProfile()
+                withContext(Dispatchers.Main) {
+                    customHosts = text
+                    errorMessage = null
+                    isSaving = false
+                    onResult(true, "${parsed.hosts.size}")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    isSaving = false
+                    errorMessage = e.message ?: "Unable to save custom hosts"
+                    onResult(false, errorMessage ?: "Unable to save custom hosts")
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        connectionListener?.let { ServiceProvider.removeConnectionListener(it) }
+        connectionListener = null
     }
 }

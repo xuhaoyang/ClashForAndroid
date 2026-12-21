@@ -10,41 +10,30 @@ import com.github.kr328.clash.core.event.*
 import com.github.kr328.clash.service.IClashEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.text.SimpleDateFormat
+import java.util.Date
 
+@Serializable
 data class LogEntry(
     val time: String,
     val level: String,
     val message: String
-) {
-    fun toJson(): String {
-        return "{\"time\":\"${time.replace("\"", "\\\"")}\",\"level\":\"${level.replace("\"", "\\\"")}\",\"message\":\"${message.replace("\"", "\\\"")}\"}"
-    }
-
-    companion object {
-        fun fromJson(json: String): LogEntry? {
-            return try {
-                val regex = Regex("\"time\":\"([^\"]+)\",\"level\":\"([^\"]+)\",\"message\":\"([^\"]+)\"")
-                val match = regex.find(json)
-                if (match != null) {
-                    LogEntry(match.groupValues[1], match.groupValues[2], match.groupValues[3])
-                } else {
-                    null
-                }
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
-}
+)
 
 class LogsViewModel : ViewModel() {
     var logs by mutableStateOf<List<LogEntry>>(emptyList())
         private set
 
     private var observer: IClashEventObserver? = null
-    private val observerId = "compose_logs_observer_${System.currentTimeMillis()}"
+    private val observerId = "compose_logs_observer"
     private var isListening = false
     private var context: Context? = null
+    private var connectionListener: ((Boolean) -> Unit)? = null
+    private val json = Json { ignoreUnknownKeys = true }
+    private val timeFormat = ThreadLocal.withInitial { SimpleDateFormat("HH:mm:ss") }
 
     fun setContext(ctx: Context) {
         context = ctx.applicationContext
@@ -54,10 +43,20 @@ class LogsViewModel : ViewModel() {
     fun startListening() {
         if (isListening) return
         isListening = true
+        val listener: (Boolean) -> Unit = { connected ->
+            if (connected) registerObserver()
+        }
+        connectionListener = listener
+        ServiceProvider.addConnectionListener(listener)
+        if (ServiceProvider.isConnected) registerObserver()
+    }
 
-        observer = object : IClashEventObserver.Stub() {
+    private fun registerObserver() {
+        val newObserver = object : IClashEventObserver.Stub() {
             override fun onProcessEvent(event: ProcessEvent?) {}
-            override fun onErrorEvent(event: ErrorEvent?) {}
+            override fun onErrorEvent(event: ErrorEvent?) {
+                event?.let { appendLog(LogEntry(timeFormat.get()!!.format(Date()), it.type.name, it.message)) }
+            }
             override fun onSpeedEvent(event: SpeedEvent?) {}
             override fun onBandwidthEvent(event: BandwidthEvent?) {}
             override fun onProfileChanged(event: ProfileChangedEvent?) {}
@@ -65,32 +64,43 @@ class LogsViewModel : ViewModel() {
 
             override fun onLogEvent(event: LogEvent?) {
                 event?.let {
-                    val newLog = LogEntry(
-                        time = java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date(event.time)),
-                        level = it.level.name,
-                        message = it.message
+                    appendLog(
+                        LogEntry(
+                            time = timeFormat.get()!!.format(Date(it.time)),
+                            level = it.level.name,
+                            message = it.message
+                        )
                     )
-                    logs = listOf(newLog) + logs.take(199)
-                    saveLogs()
                 }
             }
         }
+        observer = newObserver
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 ServiceProvider.service?.eventService?.registerEventObserver(
                     observerId,
-                    observer,
-                    intArrayOf(com.github.kr328.clash.core.event.Event.EVENT_LOG)
+                    newObserver,
+                    intArrayOf(Event.EVENT_LOG)
                 )
             } catch (_: Exception) {
             }
         }
     }
 
+    private fun appendLog(entry: LogEntry) {
+        viewModelScope.launch(Dispatchers.Main) {
+            logs = (listOf(entry) + logs).take(MAX_LOGS)
+            saveLogs()
+        }
+    }
+
     fun stopListening() {
         if (!isListening) return
         isListening = false
+
+        connectionListener?.let { ServiceProvider.removeConnectionListener(it) }
+        connectionListener = null
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -110,12 +120,12 @@ class LogsViewModel : ViewModel() {
     }
 
     private fun saveLogs() {
+        val entries = logs
         viewModelScope.launch(Dispatchers.IO) {
             context?.let { ctx ->
-                val json = logs.joinToString(prefix = "[", postfix = "]") { it.toJson() }
                 ctx.getSharedPreferences("clash_logs", Context.MODE_PRIVATE)
                     .edit()
-                    .putString("logs", json)
+                    .putString("logs", json.encodeToString(entries))
                     .apply()
             }
         }
@@ -123,19 +133,20 @@ class LogsViewModel : ViewModel() {
 
     private fun loadLogs() {
         context?.let { ctx ->
-            val json = ctx.getSharedPreferences("clash_logs", Context.MODE_PRIVATE)
+            val raw = ctx.getSharedPreferences("clash_logs", Context.MODE_PRIVATE)
                 .getString("logs", "[]") ?: "[]"
-            if (json.isNotEmpty() && json != "[]") {
-                val entries = json.substring(1, json.length - 1).split("},{")
-                    .map { if (!it.startsWith("{")) "{${it}" else if (!it.endsWith("}")) "${it}}" else it }
-                    .mapNotNull { LogEntry.fromJson(it) }
-                logs = entries.take(200)
-            }
+            logs = runCatching { json.decodeFromString<List<LogEntry>>(raw) }
+                .getOrDefault(emptyList())
+                .take(MAX_LOGS)
         }
     }
 
     override fun onCleared() {
         super.onCleared()
         stopListening()
+    }
+
+    companion object {
+        const val MAX_LOGS = 200
     }
 }

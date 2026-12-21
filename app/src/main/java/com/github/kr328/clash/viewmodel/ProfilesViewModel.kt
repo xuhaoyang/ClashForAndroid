@@ -2,27 +2,24 @@ package com.github.kr328.clash.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kr328.clash.Constants
-import com.github.kr328.clash.core.model.ProxyPacket
-import com.github.kr328.clash.core.model.RawProxyPacket
 import com.github.kr328.clash.service.data.ClashProfileEntity
 import com.github.kr328.clash.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
-import android.util.Log
 
 class ProfilesViewModel : ViewModel() {
     var profiles by mutableStateOf<List<ClashProfileEntity>>(emptyList())
@@ -37,40 +34,42 @@ class ProfilesViewModel : ViewModel() {
     var isServiceConnected by mutableStateOf(false)
         private set
 
+    var refreshingProfileId by mutableStateOf<Int?>(null)
+        private set
+
     var importStatus by mutableStateOf<ImportStatus>(ImportStatus.Idle)
         private set
 
     var importMessage by mutableStateOf("")
         private set
 
+    var noticeMessage by mutableStateOf<String?>(null)
+        private set
+
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+
     private var isObserving = false
+    private var connectionListener: ((Boolean) -> Unit)? = null
 
     sealed class ImportStatus {
-        object Idle : ImportStatus()
-        object Importing : ImportStatus()
-        object Success : ImportStatus()
-        object Error : ImportStatus()
+        data object Idle : ImportStatus()
+        data object Importing : ImportStatus()
+        data object Success : ImportStatus()
+        data object Error : ImportStatus()
     }
 
     fun startObserving() {
         if (isObserving) return
         isObserving = true
-        observeServiceConnection()
-    }
-
-    private fun observeServiceConnection() {
-        viewModelScope.launch {
-            while (isObserving) {
-                val connected = ServiceProvider.isConnected
-                if (connected != isServiceConnected) {
-                    isServiceConnected = connected
-                    if (connected) {
-                        loadProfiles()
-                    }
-                }
-                kotlinx.coroutines.delay(500)
-            }
+        val listener: (Boolean) -> Unit = { connected ->
+            isServiceConnected = connected
+            if (connected) loadProfiles()
         }
+        connectionListener = listener
+        ServiceProvider.addConnectionListener(listener)
+        isServiceConnected = ServiceProvider.isConnected
+        if (ServiceProvider.isConnected) loadProfiles()
     }
 
     fun loadProfiles() {
@@ -78,68 +77,30 @@ class ProfilesViewModel : ViewModel() {
             isLoading = true
             try {
                 ServiceProvider.service?.let { service ->
-                    val profileService = service.profileService
-                    profiles = profileService.queryProfiles().toList()
-                    activeProfile = profiles.find { it.active }
+                    val loaded = service.profileService.queryProfiles().toList()
+                    withContext(Dispatchers.Main) {
+                        profiles = loaded
+                        activeProfile = loaded.firstOrNull { it.active }
+                        errorMessage = null
+                    }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorMessage = e.message ?: "Unable to load profiles" }
+            } finally {
+                isLoading = false
             }
-            isLoading = false
         }
     }
 
     fun selectProfile(profile: ClashProfileEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                ServiceProvider.service?.let { service ->
-                    val profileService = service.profileService
-                    profileService.setActiveProfile(profile.id)
-                    activeProfile = profile
-                    loadProfiles()
-
-                    Log.i("ProfilesViewModel", "Selected profile: ${profile.name}, starting proxy query...")
-
-                    for (i in 1..5) {
-                        kotlinx.coroutines.delay(500)
-
-                        try {
-                            val jsonStr = service.queryProxiesJson()
-                            Log.i("ProfilesViewModel", "Attempt $i: queryProxiesJson result length: ${jsonStr.length}")
-                            Log.i("ProfilesViewModel", "Attempt $i: queryProxiesJson result: ${jsonStr.take(300)}")
-                            
-                            if (jsonStr.isNotEmpty() && jsonStr != "{}") {
-                                try {
-                                    val rawPacket = Json.decodeFromString<RawProxyPacket>(jsonStr)
-                                    Log.i("ProfilesViewModel", "Attempt $i: RawPacket mode=${rawPacket.mode}, proxies count=${rawPacket.proxies.size}")
-                                    
-                                    if (rawPacket.proxies.isNotEmpty()) {
-                                        val firstKey = rawPacket.proxies.keys.first()
-                                        val firstProxy = rawPacket.proxies[firstKey]
-                                        Log.i("ProfilesViewModel", "Attempt $i: First proxy - type=${firstProxy?.type}, all=${firstProxy?.all}, now=${firstProxy?.now}")
-                                    }
-                                    
-                                    val packet = ProxyPacket.fromRawProxy(rawPacket)
-                                    Log.i("ProfilesViewModel", "Attempt $i: ProxyPacket mode=${packet.mode}, proxies count=${packet.proxies.size}")
-                                    
-                                    if (packet.proxies.isNotEmpty()) {
-                                        ServiceProvider.cachedProxyPacket = packet
-                                        Log.i("ProfilesViewModel", "Successfully loaded ${packet.proxies.size} proxies and cached")
-                                        break
-                                    } else {
-                                        Log.w("ProfilesViewModel", "Attempt $i: proxy list is empty after conversion")
-                                    }
-                                } catch (decodeEx: Exception) {
-                                    Log.e("ProfilesViewModel", "Attempt $i: Failed to decode proxies JSON", decodeEx)
-                                }
-                            } else {
-                                Log.w("ProfilesViewModel", "Attempt $i: queryProxiesJson returned empty or {}")
-                            }
-                        } catch (e: Exception) {
-                            Log.e("ProfilesViewModel", "Attempt $i: Failed to load proxies", e)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.profileService.setActiveProfile(profile.id)
+                ServiceProvider.cachedProxyPacket = null
+                loadProfiles()
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorMessage = e.message ?: "Unable to activate profile" }
             }
         }
     }
@@ -147,250 +108,263 @@ class ProfilesViewModel : ViewModel() {
     fun removeProfile(profile: ClashProfileEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                ServiceProvider.service?.let { service ->
-                    val profileService = service.profileService
-                    profileService.removeProfile(profile.id)
-                    File(profile.file).delete()
-                    loadProfiles()
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.profileService.removeProfile(profile.id)
+                File(profile.file).delete()
+                if (ServiceProvider.cachedProxyPacket == null) {
+                    // Nothing to invalidate; the service reloads the active config.
                 }
-            } catch (_: Exception) {
+                loadProfiles()
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorMessage = e.message ?: "Unable to remove profile" }
             }
+        }
+    }
+
+    private fun openSubscription(connection: HttpURLConnection) {
+        connection.apply {
+            connectTimeout = DEFAULT_TIMEOUT
+            readTimeout = DEFAULT_TIMEOUT
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "clash-verge/v1.5.11")
+            setRequestProperty("Accept", "*/*")
+            connect()
+        }
+    }
+
+    private fun localProxyPort(): Int {
+        return try {
+            ServiceProvider.service?.queryGeneral()?.ports?.randomHttp ?: 0
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun openUrl(url: String, httpPort: Int): HttpURLConnection {
+        val urlObj = URL(url)
+        val protocol = urlObj.protocol.lowercase()
+        require(protocol == "http" || protocol == "https") { "Only http and https URLs are supported" }
+        return if (httpPort > 0) {
+            urlObj.openConnection(
+                Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("127.0.0.1", httpPort))
+            ) as HttpURLConnection
+        } else {
+            urlObj.openConnection() as HttpURLConnection
+        }
+    }
+
+    private fun downloadProfile(url: String): DownloadedProfile {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = openUrl(url, localProxyPort())
+            openSubscription(connection)
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) throw Exception("HTTP error: $responseCode")
+
+            var info = parseSubscriptionHeader(connection.getHeaderField("subscription-userinfo"))
+            val data = connection.inputStream.use { it.readBytes() }
+            if (data.isEmpty()) throw Exception("Empty response")
+
+            val content = String(data, Charsets.UTF_8)
+            if (!isValidClashConfig(content)) throw Exception("Invalid config: not a valid Clash YAML config")
+
+            if (info.expireTime == 0L && info.totalTraffic == 0L) {
+                val yamlInfo = ClashProfileEntity.parseSubscriptionInfo(content)
+                if (yamlInfo.expireTime > 0 || yamlInfo.usedTraffic > 0 || yamlInfo.totalTraffic > 0) {
+                    info = ClashProfileEntity.SubscriptionInfo(
+                        expireTime = yamlInfo.expireTime,
+                        usedTraffic = yamlInfo.usedTraffic,
+                        totalTraffic = yamlInfo.totalTraffic
+                    )
+                }
+            }
+            return DownloadedProfile(data, info)
+        } finally {
+            connection?.disconnect()
         }
     }
 
     fun refreshProfile(context: Context, profile: ClashProfileEntity) {
         if (!ClashProfileEntity.isUrlToken(profile.token)) {
-            Log.w("ProfilesViewModel", "Cannot refresh file-based profile")
+            noticeMessage = "This profile is local and cannot be refreshed from a URL"
             return
         }
-
+        if (refreshingProfileId != null) return
+        refreshingProfileId = profile.id
         viewModelScope.launch(Dispatchers.IO) {
-            var connection: HttpURLConnection? = null
             try {
-                val httpPort = try {
-                    ServiceProvider.service?.queryGeneral()?.ports?.randomHttp ?: 0
-                } catch (_: Exception) {
-                    0
-                }
-
-                val url = ClashProfileEntity.getUrl(profile.token)
-                val urlObj = URL(url)
-                connection = if (httpPort > 0) {
-                    urlObj.openConnection(
-                        Proxy(
-                            Proxy.Type.HTTP,
-                            InetSocketAddress.createUnresolved("127.0.0.1", httpPort)
-                        )
-                    ) as HttpURLConnection
-                } else {
-                    urlObj.openConnection() as HttpURLConnection
-                }
-
-                connection.apply {
-                    connectTimeout = DEFAULT_TIMEOUT
-                    readTimeout = DEFAULT_TIMEOUT
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "clash-verge/v1.5.11")
-                    setRequestProperty("Accept", "*/*")
-                    connect()
-                }
-
-                val responseCode = connection.responseCode
-                if (responseCode !in 200..299) {
-                    throw Exception("HTTP error: $responseCode")
-                }
-
-                var subscriptionInfo = parseSubscriptionHeader(connection.getHeaderField("subscription-userinfo"))
-
-                val data = connection.inputStream.use { it.readBytes() }
-
-                if (data.isEmpty()) {
-                    throw Exception("Empty response")
-                }
-
-                val content = String(data, Charsets.UTF_8)
-                if (!isValidClashConfig(content)) {
-                    throw Exception("Invalid config: not a valid YAML config")
-                }
-
-                if (subscriptionInfo.expireTime == 0L && subscriptionInfo.totalTraffic == 0L) {
-                    val yamlInfo = ClashProfileEntity.parseSubscriptionInfo(content)
-                    if (yamlInfo.expireTime > 0 || yamlInfo.usedTraffic > 0 || yamlInfo.totalTraffic > 0) {
-                        subscriptionInfo = ClashProfileEntity.SubscriptionInfo(
-                            expireTime = yamlInfo.expireTime,
-                            usedTraffic = yamlInfo.usedTraffic,
-                            totalTraffic = yamlInfo.totalTraffic
-                        )
-                    }
-                }
-
-                FileOutputStream(File(profile.file)).use { it.write(data) }
-
-                val service = ServiceProvider.service
-                    ?: throw Exception("Service not connected")
-
+                val downloaded = downloadProfile(ClashProfileEntity.getUrl(profile.token))
+                writeAtomically(File(profile.file), downloaded.data)
+                val service = ServiceProvider.service ?: error("Service is not connected")
                 service.profileService.updateProfileSubscriptionInfo(
                     profile.id,
-                    subscriptionInfo.expireTime,
-                    subscriptionInfo.usedTraffic,
-                    subscriptionInfo.totalTraffic,
+                    downloaded.info.expireTime,
+                    downloaded.info.usedTraffic,
+                    downloaded.info.totalTraffic,
                     System.currentTimeMillis()
                 )
-
                 loadProfiles()
+                noticeMessage = "Profile updated"
             } catch (e: Exception) {
                 Log.e("ProfilesViewModel", "Failed to refresh profile", e)
+                errorMessage = e.message ?: "Unable to refresh profile"
             } finally {
-                connection?.disconnect()
+                refreshingProfileId = null
             }
         }
     }
 
     fun updateProfileName(id: Int, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) {
+            errorMessage = "Name cannot be empty"
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                ServiceProvider.service?.let { service ->
-                    val profileService = service.profileService
-                    profileService.updateProfile(id, newName)
-                    loadProfiles()
-                }
-            } catch (_: Exception) {
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.profileService.updateProfile(id, trimmed)
+                loadProfiles()
+                noticeMessage = "Profile renamed"
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorMessage = e.message ?: "Unable to rename profile" }
             }
         }
     }
 
-    fun updateProfileToken(id: Int, newToken: String) {
+    fun updateProfileUrl(context: Context, profile: ClashProfileEntity, newUrl: String) {
+        val trimmed = newUrl.trim()
+        try {
+            val parsed = URL(trimmed)
+            if (parsed.protocol.lowercase() !in listOf("http", "https")) {
+                throw IllegalArgumentException("Only http and https URLs are supported")
+            }
+        } catch (e: Exception) {
+            errorMessage = e.message ?: "Invalid URL"
+            return
+        }
+        val token = ClashProfileEntity.urlToken(trimmed)
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                ServiceProvider.service?.let { service ->
-                    val profileService = service.profileService
-                    profileService.updateProfileToken(id, newToken)
-                    loadProfiles()
-                }
-            } catch (_: Exception) {
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.profileService.updateProfileToken(profile.id, token)
+                loadProfiles()
+                // Fetch the new URL immediately so editing the link also updates its content.
+                refreshProfile(context, profile.copy(token = token))
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { errorMessage = e.message ?: "Unable to update profile URL" }
             }
+        }
+    }
+
+    fun saveProfileConfig(
+        context: Context,
+        profile: ClashProfileEntity,
+        content: String,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        if (!isValidClashConfig(content)) {
+            onResult(false, "Invalid config: not a valid Clash YAML config")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                writeAtomically(File(profile.file), content.toByteArray(Charsets.UTF_8))
+                val info = ClashProfileEntity.parseSubscriptionInfo(content)
+                val service = ServiceProvider.service ?: error("Service is not connected")
+                service.profileService.updateProfileSubscriptionInfo(
+                    profile.id,
+                    info.expireTime,
+                    info.usedTraffic,
+                    info.totalTraffic,
+                    System.currentTimeMillis()
+                )
+                loadProfiles()
+                withContext(Dispatchers.Main) { onResult(true, "Config saved") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.message ?: "Failed to save config") }
+            }
+        }
+    }
+
+    fun readProfileConfig(profile: ClashProfileEntity): Result<String> {
+        return runCatching {
+            val file = File(profile.file)
+            if (!file.isFile) error("Config file does not exist")
+            file.readText()
+        }
+    }
+
+    private fun writeAtomically(target: File, data: ByteArray) {
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        FileOutputStream(temp).use { output ->
+            output.write(data)
+            output.fd.sync()
+        }
+        if (target.exists() && !target.delete()) {
+            temp.delete()
+            error("Unable to replace ${target.name}")
+        }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
         }
     }
 
     private fun parseSubscriptionHeader(header: String?): ClashProfileEntity.SubscriptionInfo {
-        var expireTime: Long = 0
-        var usedTraffic: Long = 0
-        var totalTraffic: Long = 0
+        var expireTime = 0L
+        var usedTraffic = 0L
+        var totalTraffic = 0L
 
         if (!header.isNullOrBlank()) {
             try {
-                val pairs = header.split(";")
-                for (pair in pairs) {
+                for (pair in header.split(";")) {
                     val trimmed = pair.trim()
-                    if (trimmed.startsWith("expire=")) {
-                        expireTime = trimmed.substring("expire=".length).toLongOrNull() ?: 0
-                    } else if (trimmed.startsWith("download=")) {
-                        usedTraffic = trimmed.substring("download=".length).toLongOrNull() ?: 0
-                    } else if (trimmed.startsWith("upload=")) {
-                        usedTraffic += trimmed.substring("upload=".length).toLongOrNull() ?: 0
-                    } else if (trimmed.startsWith("total=")) {
-                        totalTraffic = trimmed.substring("total=".length).toLongOrNull() ?: 0
-                    } else if (trimmed.startsWith("traffic=")) {
-                        totalTraffic = trimmed.substring("traffic=".length).toLongOrNull() ?: 0
+                    when {
+                        trimmed.startsWith("expire=") -> expireTime = trimmed.substringAfter("=").toLongOrNull() ?: 0
+                        trimmed.startsWith("download=") -> usedTraffic += trimmed.substringAfter("=").toLongOrNull() ?: 0
+                        trimmed.startsWith("upload=") -> usedTraffic += trimmed.substringAfter("=").toLongOrNull() ?: 0
+                        trimmed.startsWith("total=") -> totalTraffic = trimmed.substringAfter("=").toLongOrNull() ?: 0
+                        trimmed.startsWith("traffic=") -> totalTraffic = trimmed.substringAfter("=").toLongOrNull() ?: 0
                     }
                 }
-                Log.i("ProfilesViewModel", "Parsed subscription header - expireTime: $expireTime, usedTraffic: $usedTraffic, totalTraffic: $totalTraffic")
             } catch (e: Exception) {
                 Log.w("ProfilesViewModel", "Failed to parse subscription header", e)
             }
         }
-
         return ClashProfileEntity.SubscriptionInfo(expireTime, usedTraffic, totalTraffic)
     }
 
     fun importFromUrl(context: Context, name: String, url: String) {
-        if (name.isBlank() || url.isBlank()) {
+        val trimmedName = name.trim()
+        val trimmedUrl = url.trim()
+        if (trimmedName.isEmpty() || trimmedUrl.isEmpty()) {
             importStatus = ImportStatus.Error
             importMessage = "Name and URL cannot be empty"
             return
         }
-
         importStatus = ImportStatus.Importing
         viewModelScope.launch(Dispatchers.IO) {
-            var connection: HttpURLConnection? = null
+            var cache: File? = null
             try {
-                val httpPort = try {
-                    ServiceProvider.service?.queryGeneral()?.ports?.randomHttp ?: 0
-                } catch (_: Exception) {
-                    0
-                }
+                val downloaded = downloadProfile(trimmedUrl)
+                val profilesDir = context.filesDir.resolve(Constants.PROFILES_DIR).apply { mkdirs() }
+                cache = FileUtils.generateRandomFile(profilesDir, ".yaml")
+                writeAtomically(cache, downloaded.data)
 
-                val urlObj = URL(url)
-                connection = if (httpPort > 0) {
-                    urlObj.openConnection(
-                        Proxy(
-                            Proxy.Type.HTTP,
-                            InetSocketAddress.createUnresolved("127.0.0.1", httpPort)
-                        )
-                    ) as HttpURLConnection
-                } else {
-                    urlObj.openConnection() as HttpURLConnection
-                }
-
-                connection.apply {
-                    connectTimeout = DEFAULT_TIMEOUT
-                    readTimeout = DEFAULT_TIMEOUT
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "clash-verge/v1.5.11")
-                    setRequestProperty("Accept", "*/*")
-                    connect()
-                }
-
-                val responseCode = connection.responseCode
-                if (responseCode !in 200..299) {
-                    throw Exception("HTTP error: $responseCode")
-                }
-
-                var subscriptionInfo = parseSubscriptionHeader(connection.getHeaderField("subscription-userinfo"))
-
-                val data = connection.inputStream.use { it.readBytes() }
-
-                if (data.isEmpty()) {
-                    throw Exception("Empty response")
-                }
-
-                val content = String(data, Charsets.UTF_8)
-                if (!isValidClashConfig(content)) {
-                    throw Exception("Invalid config: not a valid YAML config")
-                }
-
-                if (subscriptionInfo.expireTime == 0L && subscriptionInfo.totalTraffic == 0L) {
-                    val yamlInfo = ClashProfileEntity.parseSubscriptionInfo(content)
-                    if (yamlInfo.expireTime > 0 || yamlInfo.usedTraffic > 0 || yamlInfo.totalTraffic > 0) {
-                        subscriptionInfo = ClashProfileEntity.SubscriptionInfo(
-                            expireTime = yamlInfo.expireTime,
-                            usedTraffic = yamlInfo.usedTraffic,
-                            totalTraffic = yamlInfo.totalTraffic
-                        )
-                    }
-                }
-
-                val profilesDir = context.filesDir.resolve(Constants.PROFILES_DIR)
-                if (!profilesDir.exists()) {
-                    profilesDir.mkdirs()
-                }
-                val cache = FileUtils.generateRandomFile(profilesDir, ".yaml")
-
-                FileOutputStream(cache).use { it.write(data) }
-
-                val service = ServiceProvider.service
-                    ?: throw Exception("Service not connected")
-
+                val service = ServiceProvider.service ?: error("Service is not connected")
                 service.profileService.addProfile(
                     ClashProfileEntity(
-                        name = name,
-                        token = ClashProfileEntity.urlToken(url),
+                        name = trimmedName,
+                        token = ClashProfileEntity.urlToken(trimmedUrl),
                         file = cache.absolutePath,
                         active = false,
                         lastUpdate = System.currentTimeMillis(),
-                        expireTime = subscriptionInfo.expireTime,
-                        usedTraffic = subscriptionInfo.usedTraffic,
-                        totalTraffic = subscriptionInfo.totalTraffic
+                        expireTime = downloaded.info.expireTime,
+                        usedTraffic = downloaded.info.usedTraffic,
+                        totalTraffic = downloaded.info.totalTraffic
                     )
                 )
 
@@ -399,51 +373,42 @@ class ProfilesViewModel : ViewModel() {
                     loadProfiles()
                 }
             } catch (e: Exception) {
+                cache?.delete()
                 withContext(Dispatchers.Main) {
                     importStatus = ImportStatus.Error
                     importMessage = e.message ?: "Unknown error"
                 }
-            } finally {
-                connection?.disconnect()
             }
         }
     }
 
     fun importFromFile(context: Context, name: String, uri: Uri) {
-        if (name.isBlank()) {
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) {
             importStatus = ImportStatus.Error
             importMessage = "Name cannot be empty"
             return
         }
-
         importStatus = ImportStatus.Importing
         viewModelScope.launch(Dispatchers.IO) {
+            var cache: File? = null
             try {
-                val data = context.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes()
-                } ?: throw NullPointerException("Unable to open config file")
-
+                val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw NullPointerException("Unable to open config file")
                 val content = String(data, Charsets.UTF_8)
                 if (!isValidClashConfig(content)) {
-                    throw Exception("Invalid config: not a valid YAML config")
+                    throw Exception("Invalid config: not a valid Clash YAML config")
                 }
 
-                val profilesDir = context.filesDir.resolve(Constants.PROFILES_DIR)
-                if (!profilesDir.exists()) {
-                    profilesDir.mkdirs()
-                }
-                val cache = FileUtils.generateRandomFile(profilesDir, ".yaml")
-
-                FileOutputStream(cache).use { it.write(data) }
-
+                val profilesDir = context.filesDir.resolve(Constants.PROFILES_DIR).apply { mkdirs() }
+                cache = FileUtils.generateRandomFile(profilesDir, ".yaml")
+                writeAtomically(cache, data)
                 val subscriptionInfo = ClashProfileEntity.parseSubscriptionInfo(content)
 
-                val service = ServiceProvider.service
-                    ?: throw Exception("Service not connected")
-
+                val service = ServiceProvider.service ?: error("Service is not connected")
                 service.profileService.addProfile(
                     ClashProfileEntity(
-                        name = name,
+                        name = trimmedName,
                         token = ClashProfileEntity.fileToken(uri.toString()),
                         file = cache.absolutePath,
                         active = false,
@@ -459,6 +424,7 @@ class ProfilesViewModel : ViewModel() {
                     loadProfiles()
                 }
             } catch (e: Exception) {
+                cache?.delete()
                 withContext(Dispatchers.Main) {
                     importStatus = ImportStatus.Error
                     importMessage = e.message ?: "Unknown error"
@@ -472,20 +438,42 @@ class ProfilesViewModel : ViewModel() {
         importMessage = ""
     }
 
+    fun clearNotice() {
+        noticeMessage = null
+    }
+
+    fun clearError() {
+        errorMessage = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        isObserving = false
+        connectionListener?.let { ServiceProvider.removeConnectionListener(it) }
+        connectionListener = null
+    }
+
     companion object {
         const val DEFAULT_TIMEOUT = 30 * 1000
 
         fun isValidClashConfig(content: String): Boolean {
             val trimmed = content.trim()
             if (trimmed.isEmpty()) return false
+            if (trimmed.startsWith("<") || trimmed.startsWith("{") || trimmed.startsWith("[")) return false
             if (!trimmed.contains(":")) return false
-            val clashKeywords = listOf(
-                "proxies", "proxy-groups", "rules", "port", "socks-port",
-                "mixed-port", "dns", "Proxy", "Proxy Group", "Rule"
+            val topLevelKeys = setOf(
+                "proxies", "proxy-groups", "proxy-providers", "rules", "sub-rules",
+                "rule-providers", "port", "socks-port", "mixed-port", "dns", "tun", "hosts"
             )
-            return clashKeywords.any { keyword ->
-                content.contains(keyword, ignoreCase = true)
-            }
+            return trimmed.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .any { line -> line.substringBefore(':').trim() in topLevelKeys }
         }
     }
 }
+
+private data class DownloadedProfile(
+    val data: ByteArray,
+    val info: ClashProfileEntity.SubscriptionInfo
+)

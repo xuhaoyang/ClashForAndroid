@@ -1,124 +1,126 @@
 package com.github.kr328.clash.ui.screens
 
-import androidx.compose.foundation.background
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowRight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.github.kr328.clash.R
+import com.github.kr328.clash.ui.components.GlassBackButton
+import com.github.kr328.clash.ui.components.GlassPage
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+fun AboutScreen(
+    backdrop: LayerBackdrop,
+    bottomInset: Dp,
+    onBack: () -> Unit,
+    onOpenSourceClick: () -> Unit,
+) {
+    val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull() ?: "1.0.0"
+    }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = "关于",
-                largeTitle = "关于",
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .clickable { onBack() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    GlassPage(
+        title = stringResource(R.string.about),
+        largeTitle = stringResource(R.string.about),
+        backdrop = backdrop,
+        scrollBehavior = scrollBehavior,
+        navigationIcon = { GlassBackButton(onClick = onBack) },
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = paddingValues.calculateTopPadding(), bottom = 80.dp),
-            verticalArrangement = Arrangement.Top
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = innerPadding.calculateTopPadding() + 20.dp,
+                end = 16.dp,
+                bottom = bottomInset + 30.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
                 ) {
-                    Spacer(modifier = Modifier.height(40.dp))
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_logo),
-                        contentDescription = "Logo",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_logo),
+                        contentDescription = stringResource(R.string.application_name),
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
+                            .size(82.dp)
+                            .clip(CircleShape),
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Clash Ultra",
-                        style = TextStyle(
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onSurface
-                        )
+                        color = MiuixTheme.colorScheme.onBackground,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 14.dp),
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = getVersionName(context),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
+                        text = stringResource(R.string.about_version, versionName),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                    Spacer(modifier = Modifier.height(40.dp))
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        InfoRow(
-                            title = "设备型号",
-                            value = android.os.Build.MODEL
+                        AboutInfoRow(
+                            title = stringResource(R.string.about_device_model),
+                            value = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
                         )
-                        InfoRow(
-                            title = "Android 版本",
-                            value = android.os.Build.VERSION.RELEASE
+                        AboutInfoRow(
+                            title = stringResource(R.string.about_android_version),
+                            value = Build.VERSION.RELEASE,
                         )
-                        InfoRow(
-                            title = "内核版本",
-                            value = android.os.Build.DISPLAY
+                        AboutInfoRow(
+                            title = stringResource(R.string.about_app_version),
+                            value = versionName,
                         )
                     }
                 }
@@ -126,61 +128,50 @@ fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
 
             item {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .clickable {
-                            val intent = android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse("https://github.com/tig-kira")
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tig-kira"))
                             )
-                            context.startActivity(intent)
                         }
+                    },
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        AsyncImage(
+                            model = "https://avatars.githubusercontent.com/u/297331574",
+                            contentDescription = stringResource(R.string.about_avatar_description),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp),
                         ) {
-                            AsyncImage(
-                                model = "https://avatars.githubusercontent.com/u/297331574",
-                                contentDescription = "GitHub",
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
+                            Text(
+                                text = stringResource(R.string.about_author_name),
+                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                            Column(
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = "极犽",
-                                    style = TextStyle(
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MiuixTheme.colorScheme.onSurface
-                                    )
-                                )
-                                Text(
-                                    text = "@TiG-Kira",
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                    )
-                                )
-                            }
+                            Text(
+                                text = "@TiG-Kira",
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 13.sp,
+                            )
                         }
                         Icon(
-                            imageVector = Icons.Filled.ArrowRight,
-                            contentDescription = "箭头",
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -188,97 +179,73 @@ fun AboutScreen(onBack: () -> Unit, onOpenSourceClick: () -> Unit) {
 
             item {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clickable(onClick = onOpenSourceClick)
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenSourceClick,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "使用的开源项目",
-                            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.open_source_title),
+                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.open_source_summary),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                         Icon(
-                            imageVector = Icons.Filled.ArrowRight,
-                            contentDescription = "箭头",
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
             }
 
             item {
-                Card(
+                Text(
+                    text = stringResource(R.string.about_license_note),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        InfoRow(
-                            title = "Clash Ultra 版本",
-                            value = getVersionName(context)
-                        )
-                        Text(
-                            text = "Clash Ultra 项目使用了 Trae 辅助生成了部分 AI 代码。",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            ),
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                        Text(
-                            text = "用户界面采用 MiuiX UI库设计，详情请查看使用的开源项目。此应用遵循 GPL-3.0 许可。",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                        )
-                    }
-                }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-fun InfoRow(title: String, value: String) {
-    Column(
-        verticalArrangement = Arrangement.Center
+private fun AboutInfoRow(title: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = value,
-            style = TextStyle(
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onSurface
-            )
-        )
-        Text(
-            text = title,
-            style = TextStyle(
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            ),
-            modifier = Modifier.padding(top = 2.dp)
-        )
-    }
-}
-
-private fun getVersionName(context: android.content.Context): String {
-    return try {
-        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        packageInfo?.versionName ?: "1.0.0"
-    } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
-        "1.0.0"
+            )
+            Text(
+                text = value,
+                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
     }
 }

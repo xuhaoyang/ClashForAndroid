@@ -10,6 +10,9 @@ class BootCompleteReceiver : BroadcastReceiver() {
         if (Intent.ACTION_BOOT_COMPLETED != intent?.action || context == null)
             return
 
+        val prefs = context.getSharedPreferences("application", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(MainApplication.KEY_START_ON_BOOT, false)) return
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(Intent(context, ClashStartService::class.java))
         } else {

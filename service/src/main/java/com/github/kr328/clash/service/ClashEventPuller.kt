@@ -62,6 +62,7 @@ class ClashEventPuller(private val clash: Clash, private val master: Master) {
             isLogPulling = false
             Log.i("log puller stopped")
         }
+        runCatching { clash.stopLogsEvent() }
     }
 
     fun stopSpeedPull() {
@@ -69,6 +70,7 @@ class ClashEventPuller(private val clash: Clash, private val master: Master) {
             isSpeedPulling = false
             Log.i("Speed puller stopped")
         }
+        clash.stopSpeedPulling()
     }
 
     fun stopBandwidthPull() {
@@ -76,5 +78,6 @@ class ClashEventPuller(private val clash: Clash, private val master: Master) {
             isBandwidthPulling = false
             Log.i("Bandwidth puller stopped")
         }
+        clash.stopBandwidthPulling()
     }
 }

@@ -5,7 +5,7 @@ import java.io.File
 import java.io.FileReader
 import java.util.Properties
 
-open class GolangBuildTask : Exec() {
+abstract class GolangBuildTask : Exec() {
     private lateinit var options: GolangBuildOptions
     private lateinit var abi: String
 

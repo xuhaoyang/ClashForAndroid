@@ -1,6 +1,7 @@
 .gradle
 build/
 /app/release/
+/dist/
 
 # Ignore Gradle GUI config
 gradle-app.setting

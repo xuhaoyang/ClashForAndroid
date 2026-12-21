@@ -1,57 +1,62 @@
 package com.github.kr328.clash.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
+import com.github.kr328.clash.ui.components.GlassActionButton
+import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.theme.warningColor
 import com.github.kr328.clash.viewmodel.ProxiesViewModel
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRow
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProxiesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValues) {
+fun ProxiesScreen(
+    backdrop: LayerBackdrop,
+    bottomInset: Dp,
+) {
     val viewModel: ProxiesViewModel = viewModel()
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -69,12 +74,7 @@ fun ProxiesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValue
         selectedTab = 0
     }
 
-    val currentGroup = if (proxyGroups.isNotEmpty() && selectedTab < proxyGroups.size) {
-        proxyGroups[selectedTab]
-    } else {
-        null
-    }
-
+    val currentGroup = proxyGroups.getOrNull(selectedTab)
     val currentProxies = currentGroup?.all?.map { id ->
         val name = viewModel.getProxyNameById(id)
         val proxyInfo = viewModel.getProxyByName(name)
@@ -83,156 +83,97 @@ fun ProxiesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValue
             name = name,
             delay = if (delay > 0) delay else null,
             type = proxyInfo?.type?.toString() ?: "",
-            isTimeout = delay == -1L
+            isTimeout = delay == -1L,
         )
     } ?: emptyList()
-
+    val isSelectable = currentGroup?.type == com.github.kr328.clash.core.model.ProxyPacket.Type.SELECT
     val selectedProxyName = currentGroup?.let { viewModel.getProxyNameById(it.now) } ?: ""
 
-    Scaffold(
-        modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding()),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = stringResource(id = R.string.clash_proxy_manage),
-                largeTitle = stringResource(id = R.string.clash_proxy_manage),
-                scrollBehavior = scrollBehavior
-            )
+    GlassPage(
+        title = stringResource(id = R.string.clash_proxy_manage),
+        largeTitle = stringResource(id = R.string.clash_proxy_manage),
+        subtitle = if (proxyGroups.isNotEmpty()) {
+            stringResource(R.string.proxy_groups_count, proxyGroups.size)
+        } else {
+            stringResource(R.string.proxy_no_groups_subtitle)
         },
-        floatingActionButton = {
-            if (viewModel.proxyGroups.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        if (currentGroup != null) {
-                            val proxyNames = currentGroup.all.map { id ->
-                                viewModel.getProxyNameById(id)
-                            }
-                            viewModel.testUrl(proxyNames)
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.url_test),
-                        fontSize = 14.sp
-                    )
-                }
+        backdrop = backdrop,
+        scrollBehavior = scrollBehavior,
+        bottomContent = {
+            if (tabs.size > 1) {
+                GlassScrollableTabRow(
+                    tabs = tabs,
+                    selectedIndex = selectedTab.coerceIn(0, tabs.lastIndex),
+                    onSelect = { selectedTab = it },
+                    backdrop = backdrop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
-        }
+        },
+        floatingActionButtonBottomPadding = bottomInset,
+        floatingActionButton = {
+            if (proxyGroups.isNotEmpty()) {
+                GlassActionButton(
+                    text = stringResource(id = R.string.url_test),
+                    onClick = {
+                        currentGroup?.let { group ->
+                            viewModel.testUrl(group.all.map { viewModel.getProxyNameById(it) })
+                        }
+                    },
+                    backdrop = backdrop,
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    icon = Icons.Default.Refresh,
+                    loading = viewModel.isTesting,
+                )
+            }
+        },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
-            if (viewModel.isLoading) {
-                Box(
+            when {
+                viewModel.isLoading && proxyGroups.isEmpty() -> CenteredState(
+                    title = stringResource(R.string.loading),
+                    subtitle = null,
+                    loading = true,
+                )
+                !viewModel.isServiceConnected && proxyGroups.isEmpty() -> CenteredState(
+                    title = stringResource(R.string.proxies_service_disconnected),
+                    subtitle = stringResource(R.string.proxies_service_disconnected_hint),
+                    loading = false,
+                )
+                proxyGroups.isEmpty() -> CenteredState(
+                    title = stringResource(R.string.proxies_empty),
+                    subtitle = stringResource(R.string.proxies_empty_hint),
+                    loading = false,
+                )
+                else -> LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "加载中...",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
-            } else if (!viewModel.isServiceConnected) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "服务未连接",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
-            } else if (viewModel.proxyGroups.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Cloud,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "暂无代理组",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "请先导入配置文件",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            } else {
-                if (tabs.isNotEmpty()) {
-                    top.yukonga.miuix.kmp.basic.TabRow(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        selectedTabIndex = selectedTab,
-                        tabs = tabs,
-                        onTabSelected = { selectedTab = it }
-                    )
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f)
-                        .padding(horizontal = 20.dp)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
                         top = 8.dp,
-                        bottom = 100.dp
-                    )
+                        end = 16.dp,
+                        bottom = bottomInset + 116.dp,
+                    ),
                 ) {
-                    items(currentProxies) { proxy ->
+                    items(currentProxies, key = { it.name }) { proxy ->
                         ProxyItemCard(
                             proxy = proxy,
                             isSelected = proxy.name == selectedProxyName,
+                            selectable = isSelectable,
                             onClick = {
                                 currentGroup?.let { group ->
                                     viewModel.selectProxy(group.name, proxy.name)
                                 }
-                            }
+                            },
                         )
                     }
                 }
@@ -241,107 +182,164 @@ fun ProxiesScreen(paddingValues: androidx.compose.foundation.layout.PaddingValue
     }
 }
 
+@Composable
+private fun CenteredState(title: String, subtitle: String?, loading: Boolean) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+        } else {
+            Icon(
+                imageVector = Icons.Default.Cloud,
+                contentDescription = null,
+                modifier = Modifier.size(60.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
+            )
+        }
+        Text(
+            text = title,
+            color = MiuixTheme.colorScheme.onBackground,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
 data class ProxyItemDisplay(
     val name: String,
     val delay: Long? = null,
     val type: String = "",
-    val isTimeout: Boolean = false
+    val isTimeout: Boolean = false,
 )
 
 @Composable
-fun ProxyItemCard(
+private fun ProxyItemCard(
     proxy: ProxyItemDisplay,
     isSelected: Boolean,
-    onClick: () -> Unit = {}
+    selectable: Boolean,
+    onClick: () -> Unit = {},
 ) {
-    top.yukonga.miuix.kmp.basic.Card(
+    val background = if (isSelected) {
+        MiuixTheme.colorScheme.primaryContainer
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
+    val foreground = if (isSelected) {
+        MiuixTheme.colorScheme.onPrimaryContainer
+    } else {
+        MiuixTheme.colorScheme.onSurfaceContainer
+    }
+
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onClick
+        colors = CardDefaults.defaultColors(color = background, contentColor = foreground),
+        onClick = if (selectable) onClick else null,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    if (isSelected) top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
-                    else Color.Transparent
-                )
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Default.Cloud,
-                contentDescription = null,
-                tint = if (isSelected)
-                    top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
-                else
-                    top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Cloud,
+                    contentDescription = null,
+                    tint = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+            ) {
                 Text(
                     text = proxy.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected)
-                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
-                    else
-                        MaterialTheme.colorScheme.onSurface
+                    color = foreground,
+                    fontSize = 16.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (proxy.type.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = proxy.type.uppercase(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isSelected)
-                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimaryContainer
-                        else
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        color = foreground.copy(alpha = 0.58f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
                     )
                 }
             }
-            if (proxy.isTimeout) {
-                Text(
-                    text = "超时",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isSelected) {
-                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.error
+
+            when {
+                proxy.isTimeout -> LatencyBadge(stringResource(R.string.timeout), MiuixTheme.colorScheme.error)
+                proxy.delay != null -> {
+                    val latencyColor = when {
+                        proxy.delay < 100 -> MiuixTheme.colorScheme.primary
+                        proxy.delay < 200 -> warningColor()
+                        else -> MiuixTheme.colorScheme.error
                     }
-                )
-            } else if (proxy.delay != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.SignalCellularAlt,
-                        contentDescription = null,
-                        tint = if (isSelected) {
-                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
-                        } else {
-                            when {
-                                proxy.delay < 100 -> MaterialTheme.colorScheme.primary
-                                proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.error
-                            }
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${proxy.delay}ms",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isSelected) {
-                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
-                        } else {
-                            when {
-                                proxy.delay < 100 -> MaterialTheme.colorScheme.primary
-                                proxy.delay < 200 -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.error
-                            }
-                        }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.SignalCellularAlt,
+                            contentDescription = null,
+                            tint = latencyColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        SpacerWidth(4.dp)
+                        Text(
+                            text = "${proxy.delay}ms",
+                            color = latencyColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
+                isSelected -> Text(
+                    text = stringResource(R.string.selected),
+                    color = MiuixTheme.colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
+}
+
+@Composable
+private fun LatencyBadge(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun SpacerWidth(width: Dp) {
+    Box(modifier = Modifier.width(width))
 }

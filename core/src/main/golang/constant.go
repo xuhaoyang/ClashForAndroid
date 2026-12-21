@@ -19,6 +19,7 @@ type InitParams struct {
 type SetupParams struct {
 	SelectedMap map[string]string `json:"selected-map"`
 	TestURL     string            `json:"test-url"`
+	Hosts       map[string]string `json:"hosts,omitempty"`
 }
 
 type UpdateParams struct {
