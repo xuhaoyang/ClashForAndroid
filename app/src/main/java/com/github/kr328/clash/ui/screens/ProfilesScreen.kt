@@ -138,14 +138,13 @@ fun ProfilesScreen(
         },
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when {
                 !viewModel.isServiceConnected -> Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding())
                         .padding(horizontal = 32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -160,6 +159,7 @@ fun ProfilesScreen(
                 viewModel.profiles.isEmpty() && !viewModel.isLoading -> Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding())
                         .padding(horizontal = 32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,7 +191,7 @@ fun ProfilesScreen(
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
                         start = 16.dp,
-                        top = 8.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
                         end = 16.dp,
                         bottom = bottomInset + 116.dp,
                     ),

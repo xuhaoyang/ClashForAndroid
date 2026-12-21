@@ -65,6 +65,9 @@ fun ProxiesScreen(
     LaunchedEffect(viewModel) {
         viewModel.setContext(context)
         viewModel.startObserving()
+        // The ViewModel survives tab switches; force a fresh read whenever this
+        // tab enters composition so a profile imported on another tab is visible.
+        viewModel.refresh()
     }
 
     val proxyGroups = viewModel.proxyGroups
@@ -132,25 +135,26 @@ fun ProxiesScreen(
         },
     ) { innerPadding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when {
                 viewModel.isLoading && proxyGroups.isEmpty() -> CenteredState(
                     title = stringResource(R.string.loading),
                     subtitle = null,
                     loading = true,
+                    modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 )
                 !viewModel.isServiceConnected && proxyGroups.isEmpty() -> CenteredState(
                     title = stringResource(R.string.proxies_service_disconnected),
                     subtitle = stringResource(R.string.proxies_service_disconnected_hint),
                     loading = false,
+                    modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 )
                 proxyGroups.isEmpty() -> CenteredState(
                     title = stringResource(R.string.proxies_empty),
                     subtitle = stringResource(R.string.proxies_empty_hint),
                     loading = false,
+                    modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 )
                 else -> LazyColumn(
                     modifier = Modifier
@@ -159,7 +163,7 @@ fun ProxiesScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(
                         start = 16.dp,
-                        top = 8.dp,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
                         end = 16.dp,
                         bottom = bottomInset + 116.dp,
                     ),
@@ -183,9 +187,14 @@ fun ProxiesScreen(
 }
 
 @Composable
-private fun CenteredState(title: String, subtitle: String?, loading: Boolean) {
+private fun CenteredState(
+    title: String,
+    subtitle: String?,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,

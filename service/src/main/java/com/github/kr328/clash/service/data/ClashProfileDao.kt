@@ -17,7 +17,7 @@ interface ClashProfileDao {
     fun queryProfiles(): Array<ClashProfileEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun addProfile(profile: ClashProfileEntity)
+    fun addProfile(profile: ClashProfileEntity): Long
 
     @Query("DELETE FROM profiles WHERE id = :id")
     fun removeProfile(id: Int)

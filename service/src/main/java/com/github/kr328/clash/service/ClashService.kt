@@ -425,7 +425,18 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     override fun preformProfileChanged() {
         eventService.performProfileChangedEvent(ProfileChangedEvent())
-        reloadProfileInternal()
+        if (clash?.process?.getProcessStatus() != ProcessEvent.STARTED &&
+            profileService.queryActiveProfile() != null
+        ) {
+            // A profile import/activation can happen while the VPN/core is not
+            // running. Start the core in the background so the proxy page can
+            // immediately read the newly active configuration.
+            Log.i("ClashService.preformProfileChanged: starting core for active profile")
+            userRequestedStop = false
+            clash?.process?.start()
+        } else {
+            reloadProfileInternal()
+        }
     }
 
     override fun onLogPulled(event: LogEvent) {

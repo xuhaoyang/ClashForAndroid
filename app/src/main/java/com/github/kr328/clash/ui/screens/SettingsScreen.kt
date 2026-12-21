@@ -193,12 +193,11 @@ private fun SettingsHome(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(
                 start = 12.dp,
-                top = 6.dp,
+                top = innerPadding.calculateTopPadding() + 6.dp,
                 end = 12.dp,
                 bottom = bottomInset + 30.dp,
             ),

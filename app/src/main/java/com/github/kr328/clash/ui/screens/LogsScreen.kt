@@ -127,12 +127,11 @@ fun LogsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding())
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(
                     start = 16.dp,
-                    top = 8.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
                     end = 16.dp,
                     bottom = bottomInset + 28.dp,
                 ),

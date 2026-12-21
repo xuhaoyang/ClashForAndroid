@@ -18,6 +18,8 @@ import com.github.kr328.clash.service.Constants
 import com.github.kr328.clash.utils.ServiceUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 class ProxiesViewModel : ViewModel() {
@@ -52,6 +54,7 @@ class ProxiesViewModel : ViewModel() {
     private var context: Context? = null
     private var profileChangeReceiver: BroadcastReceiver? = null
     private var connectionListener: ((Boolean) -> Unit)? = null
+    private val loadMutex = Mutex()
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
@@ -59,42 +62,50 @@ class ProxiesViewModel : ViewModel() {
 
     fun loadProxies(forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                isLoading = true
-                if (!forceRefresh) {
-                    val cached = ServiceProvider.cachedProxyPacket
-                    if (cached != null) {
-                        android.util.Log.i("ProxiesViewModel", "Using cached proxies: ${cached.proxies.size}")
-                        proxyPacket = cached
-                        proxyGroups = cached.proxies.values.filter { it.type.isGroupType() }.toList()
-                        allProxies = cached.proxies.values.toList()
-                        proxyNameToInfo = cached.proxies.values.associateBy { it.name }
+            loadMutex.withLock {
+                try {
+                    isLoading = true
+                    if (!forceRefresh) {
+                        val cached = ServiceProvider.cachedProxyPacket
+                        if (cached != null) {
+                            android.util.Log.i("ProxiesViewModel", "Using cached proxies: ${cached.proxies.size}")
+                            applyPacket(cached)
+                        }
                     }
-                }
 
-                android.util.Log.i("ProxiesViewModel", "Querying from service...")
-                ServiceProvider.service?.let { service ->
-                    val jsonStr = service.queryProxiesJson()
-                    android.util.Log.i("ProxiesViewModel", "queryProxiesJson result: ${jsonStr.take(200)}")
-                    if (jsonStr.isNotEmpty() && jsonStr != "{}") {
-                        val rawPacket = Json.decodeFromString<RawProxyPacket>(jsonStr)
-                        val packet = ProxyPacket.fromRawProxy(rawPacket)
-                        ServiceProvider.cachedProxyPacket = packet
-                        proxyPacket = packet
-                        proxyGroups = packet.proxies.values.filter { it.type.isGroupType() }.toList()
-                        allProxies = packet.proxies.values.toList()
-                        proxyNameToInfo = packet.proxies.values.associateBy { it.name }
-                        android.util.Log.i("ProxiesViewModel", "Loaded ${packet.proxies.size} proxies")
-                    } else {
-                        android.util.Log.w("ProxiesViewModel", "queryProxiesJson returned empty or {}")
+                    android.util.Log.i("ProxiesViewModel", "Querying from service...")
+                    ServiceProvider.service?.let { service ->
+                        val jsonStr = service.queryProxiesJson()
+                        android.util.Log.i("ProxiesViewModel", "queryProxiesJson result: ${jsonStr.take(200)}")
+                        if (jsonStr.isNotEmpty() && jsonStr != "{}") {
+                            val rawPacket = Json.decodeFromString<RawProxyPacket>(jsonStr)
+                            val packet = ProxyPacket.fromRawProxy(rawPacket)
+                            ServiceProvider.cachedProxyPacket = packet
+                            applyPacket(packet)
+                            android.util.Log.i("ProxiesViewModel", "Loaded ${packet.proxies.size} proxies")
+                        } else {
+                            android.util.Log.w("ProxiesViewModel", "queryProxiesJson returned empty or {}")
+                        }
                     }
+                } catch (e: Exception) {
+                    android.util.Log.e("ProxiesViewModel", "Failed to load proxies", e)
+                } finally {
+                    isLoading = false
                 }
-            } catch (e: Exception) {
-                android.util.Log.e("ProxiesViewModel", "Failed to load proxies", e)
-            } finally {
-                isLoading = false
             }
         }
+    }
+
+    private fun applyPacket(packet: ProxyPacket) {
+        proxyPacket = packet
+        proxyGroups = packet.proxies.values.filter { it.type.isGroupType() }.toList()
+        allProxies = packet.proxies.values.toList()
+        proxyNameToInfo = packet.proxies.values.associateBy { it.name }
+    }
+
+    /** Refresh on tab re-entry so it never stays on a pre-import snapshot. */
+    fun refresh() {
+        loadProxies(true)
     }
 
     fun startObserving() {
@@ -109,6 +120,7 @@ class ProxiesViewModel : ViewModel() {
         val listener: (Boolean) -> Unit = { connected ->
             isServiceConnected = connected
             if (connected) {
+                ServiceProvider.cachedProxyPacket = null
                 viewModelScope.launch(Dispatchers.IO) {
                     loadProxies(true)
                 }
@@ -140,7 +152,8 @@ class ProxiesViewModel : ViewModel() {
             profileChangeReceiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     if (intent?.action == Constants.CLASH_PROFILE_CHANGED_ACTION) {
-                        loadProxies()
+                        ServiceProvider.cachedProxyPacket = null
+                        loadProxies(true)
                     }
                 }
             }

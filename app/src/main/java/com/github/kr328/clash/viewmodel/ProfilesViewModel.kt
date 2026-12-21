@@ -360,13 +360,14 @@ class ProfilesViewModel : ViewModel() {
                         name = trimmedName,
                         token = ClashProfileEntity.urlToken(trimmedUrl),
                         file = cache.absolutePath,
-                        active = false,
+                        active = true,
                         lastUpdate = System.currentTimeMillis(),
                         expireTime = downloaded.info.expireTime,
                         usedTraffic = downloaded.info.usedTraffic,
                         totalTraffic = downloaded.info.totalTraffic
                     )
                 )
+                ServiceProvider.cachedProxyPacket = null
 
                 withContext(Dispatchers.Main) {
                     importStatus = ImportStatus.Success
@@ -411,13 +412,14 @@ class ProfilesViewModel : ViewModel() {
                         name = trimmedName,
                         token = ClashProfileEntity.fileToken(uri.toString()),
                         file = cache.absolutePath,
-                        active = false,
+                        active = true,
                         lastUpdate = System.currentTimeMillis(),
                         expireTime = subscriptionInfo.expireTime,
                         usedTraffic = subscriptionInfo.usedTraffic,
                         totalTraffic = subscriptionInfo.totalTraffic
                     )
                 )
+                ServiceProvider.cachedProxyPacket = null
 
                 withContext(Dispatchers.Main) {
                     importStatus = ImportStatus.Success

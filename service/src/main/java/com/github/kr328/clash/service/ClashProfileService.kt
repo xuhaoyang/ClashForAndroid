@@ -37,7 +37,12 @@ class ClashProfileService(ctx: Context, private val master: Master) :
     override fun addProfile(profile: ClashProfileEntity?) {
         require(profile != null)
 
-        profileDao.addProfile(profile)
+        val insertedId = profileDao.addProfile(profile)
+        if (profile.active && insertedId > 0) {
+            // Imports are inserted as active=true. Clear any previous active row
+            // and make the newly imported profile the one the core loads next.
+            profileDao.setActiveProfile(insertedId.toInt())
+        }
 
         master.preformProfileChanged()
         sendProfileChangedBroadcast()

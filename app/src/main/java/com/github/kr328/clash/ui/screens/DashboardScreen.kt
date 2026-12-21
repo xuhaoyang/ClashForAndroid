@@ -6,12 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,11 +111,6 @@ fun DashboardScreen(
     GlassPage(
         title = "Clash Ultra",
         largeTitle = "Clash Ultra",
-        subtitle = if (viewModel.isVpnRunning) {
-            stringResource(R.string.dashboard_running_subtitle)
-        } else {
-            stringResource(R.string.dashboard_stopped_subtitle)
-        },
         backdrop = backdrop,
         scrollBehavior = scrollBehavior,
         actions = {
@@ -158,9 +157,30 @@ fun DashboardScreen(
             ),
         ) {
             item {
-                StatusHero(
-                    viewModel = viewModel,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        StatusCard(
+                            isRunning = viewModel.isVpnRunning,
+                            isInitFailed = viewModel.isInitFailed,
+                            errorMessage = viewModel.errorMessage,
+                            downloadTotal = viewModel.downloadTotal,
+                            uploadTotal = viewModel.uploadTotal,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        TrafficCard(
+                            downloadSpeed = viewModel.downloadSpeed,
+                            uploadSpeed = viewModel.uploadSpeed,
+                            downloadTotal = viewModel.downloadTotal,
+                            uploadTotal = viewModel.uploadTotal,
+                        )
+                    }
+                }
             }
 
             item {
@@ -221,152 +241,160 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun StatusHero(viewModel: DashboardViewModel) {
-    val running = viewModel.isVpnRunning
-    val containerColor = if (running) {
-        MiuixTheme.colorScheme.primaryContainer
-    } else {
-        MiuixTheme.colorScheme.surfaceContainer
-    }
-    val foreground = if (running) {
-        MiuixTheme.colorScheme.onPrimaryContainer
-    } else {
-        MiuixTheme.colorScheme.onSurfaceContainer
-    }
-    val accent = if (running) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error
-
+fun StatusCard(
+    isRunning: Boolean,
+    isInitFailed: Boolean = false,
+    errorMessage: String = "",
+    downloadTotal: Long,
+    uploadTotal: Long,
+) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 24.dp,
-        colors = CardDefaults.defaultColors(color = containerColor, contentColor = foreground),
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(),
+        colors = if (isRunning) {
+            CardDefaults.defaultColors(color = Color(0xFFDFFAE4))
+        } else {
+            CardDefaults.defaultColors(color = Color(0xFFFFE0E0))
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isRunning) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f)),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .offset(38.dp, 45.dp),
+                    contentAlignment = Alignment.BottomEnd,
                 ) {
                     Icon(
-                        imageVector = if (running) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                        modifier = Modifier.size(170.dp),
+                        imageVector = Icons.Rounded.CheckCircleOutline,
+                        tint = Color(0xFF36D167),
                         contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(34.dp),
                     )
                 }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (viewModel.isInitFailed) {
-                            stringResource(R.string.dashboard_init_failed)
-                        } else if (running) {
-                            stringResource(R.string.clash_status_started)
-                        } else {
-                            stringResource(R.string.clash_status_stopped)
-                        },
-                        color = foreground,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset(38.dp, 45.dp),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(170.dp),
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        tint = Color(0xFFE53935),
+                        contentDescription = null,
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = when {
-                            running && viewModel.isVpnMode -> stringResource(R.string.dashboard_vpn_active)
-                            running -> stringResource(R.string.dashboard_proxy_only_active)
-                            else -> stringResource(R.string.dashboard_tap_start_hint)
-                        },
-                        color = foreground.copy(alpha = 0.72f),
-                        fontSize = 13.sp,
-                    )
-                }
-                if (running) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = formatRunningTime(viewModel.runningTime),
-                            color = foreground,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = stringResource(R.string.uptime),
-                            color = foreground.copy(alpha = 0.65f),
-                            fontSize = 11.sp,
-                        )
-                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(all = 16.dp),
             ) {
-                TrafficMetric(
-                    label = stringResource(R.string.download),
-                    speed = formatSpeed(viewModel.downloadSpeed),
-                    total = formatBytes(viewModel.downloadTotal),
-                    modifier = Modifier.weight(1f),
-                )
-                TrafficMetric(
-                    label = stringResource(R.string.upload),
-                    speed = formatSpeed(viewModel.uploadSpeed),
-                    total = formatBytes(viewModel.uploadTotal),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            if (viewModel.isInitFailed && viewModel.errorMessage.isNotBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = viewModel.errorMessage,
-                    color = MiuixTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                    text = when {
+                        isInitFailed -> stringResource(R.string.dashboard_init_failed)
+                        isRunning -> stringResource(id = R.string.clash_status_started)
+                        else -> stringResource(id = R.string.clash_status_stopped)
+                    },
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
+                if (isInitFailed && errorMessage.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = errorMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 3,
+                    )
+                } else if (isRunning) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = stringResource(id = R.string.clash_status_forwarded_traffic)
+                            .format(formatBytes(downloadTotal + uploadTotal)),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TrafficMetric(
-    label: String,
-    speed: String,
-    total: String,
-    modifier: Modifier = Modifier,
+fun TrafficCard(
+    downloadSpeed: Long,
+    uploadSpeed: Long,
+    downloadTotal: Long,
+    uploadTotal: Long,
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(),
     ) {
-        Text(
-            text = label,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = speed,
-            color = MiuixTheme.colorScheme.onSurfaceContainer,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Text(
-            text = total,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
-            maxLines = 1,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Speed,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(id = R.string.traffic_stats),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "↓ ${formatSpeed(downloadSpeed)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${stringResource(id = R.string.download)}: ${formatBytes(downloadTotal)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "↑ ${formatSpeed(uploadSpeed)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${stringResource(id = R.string.upload)}: ${formatBytes(uploadTotal)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
