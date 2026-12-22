@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,10 +36,15 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.components.GlassBackButton
 import com.github.kr328.clash.ui.components.GlassIconAction
 import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.viewmodel.CustomHostsViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -91,7 +91,7 @@ fun CustomHostsScreen(
         actions = {
             GlassIconAction(
                 onClick = { saveHosts() },
-                icon = Icons.Default.Check,
+                icon = MiuixIcons.Symbol.Ok,
                 contentDescription = stringResource(R.string.save_hosts),
             )
         },
@@ -116,7 +116,7 @@ fun CustomHostsScreen(
                             .padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
+                            MiuixText(
                                 text = stringResource(R.string.custom_hosts_input),
                                 color = MiuixTheme.colorScheme.onSurfaceContainer,
                                 fontSize = 15.sp,
@@ -124,14 +124,14 @@ fun CustomHostsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             if (validation.isValid) {
-                                Text(
+                                MiuixText(
                                     text = stringResource(R.string.hosts_valid),
                                     color = MiuixTheme.colorScheme.primary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             } else {
-                                Text(
+                                MiuixText(
                                     text = stringResource(R.string.hosts_invalid),
                                     color = MiuixTheme.colorScheme.error,
                                     fontSize = 12.sp,
@@ -158,7 +158,7 @@ fun CustomHostsScreen(
                                 cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                                 decorationBox = { innerTextField ->
                                     if (hostsText.isEmpty()) {
-                                        Text(
+                                        MiuixText(
                                             text = stringResource(id = R.string.custom_hosts_hint),
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             fontSize = 14.sp,
@@ -174,14 +174,14 @@ fun CustomHostsScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 validation.errors.take(4).forEach { error ->
-                                    Text(
+                                    MiuixText(
                                         text = error,
                                         color = MiuixTheme.colorScheme.error,
                                         fontSize = 12.sp,
                                     )
                                 }
                                 if (validation.errors.size > 4) {
-                                    Text(
+                                    MiuixText(
                                         text = "+${validation.errors.size - 4}",
                                         color = MiuixTheme.colorScheme.error,
                                         fontSize = 12.sp,
@@ -201,13 +201,13 @@ fun CustomHostsScreen(
                             .padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
+                            SymbolIcon(
+                                symbol = MiuixIcons.Symbol.Info,
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp),
                             )
-                            Text(
+                            MiuixText(
                                 text = stringResource(id = R.string.custom_hosts_format_title),
                                 color = MiuixTheme.colorScheme.onSurfaceContainer,
                                 fontSize = 15.sp,
@@ -215,7 +215,7 @@ fun CustomHostsScreen(
                                 modifier = Modifier.padding(start = 10.dp),
                             )
                         }
-                        Text(
+                        MiuixText(
                             text = stringResource(id = R.string.custom_hosts_format_desc),
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             fontSize = 13.sp,

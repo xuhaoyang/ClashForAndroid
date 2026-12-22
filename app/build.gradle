@@ -21,8 +21,8 @@ android {
         applicationId "com.kira.clash"
         minSdk 24
         targetSdk 36
-        versionCode 10012
-        versionName "1.1.3"
+        versionCode 10013
+        versionName "1.2.0"
     }
 
     signingConfigs {
@@ -108,14 +108,14 @@ dependencies {
     implementation "androidx.compose.ui:ui-graphics"
     implementation "androidx.compose.ui:ui-tooling-preview"
     implementation "androidx.compose.runtime:runtime"
-    implementation "androidx.compose.material3:material3"
-    implementation "androidx.compose.material:material-icons-extended"
     implementation "androidx.compose.foundation:foundation"
     implementation "androidx.activity:activity-compose:1.13.1"
 
     // Miuix UI
     implementation "top.yukonga.miuix.kmp:miuix-ui-android:$miuix_version"
     implementation "top.yukonga.miuix.kmp:miuix-glass-android:$miuix_version"
+    implementation "top.yukonga.miuix.kmp:miuix-preference-android:$miuix_version"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuix_version"
 
     // Accompanist
     implementation "com.google.accompanist:accompanist-drawablepainter:0.35.0-alpha"

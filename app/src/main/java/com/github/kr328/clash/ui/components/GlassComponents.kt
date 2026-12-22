@@ -15,19 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.R
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -45,10 +40,13 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
 /**
  * Shared page host for the glass chrome.
@@ -119,8 +117,8 @@ fun GlassPage(
 @Composable
 fun GlassBackButton(onClick: () -> Unit) {
     GlassIconButton(onClick = onClick) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+        SymbolIcon(
+            symbol = MiuixIcons.Symbol.Back,
             contentDescription = stringResource(R.string.back),
             tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(26.dp),
@@ -131,13 +129,13 @@ fun GlassBackButton(onClick: () -> Unit) {
 @Composable
 fun GlassIconAction(
     onClick: () -> Unit,
-    icon: ImageVector,
+    icon: VariableSymbol,
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
     GlassIconButton(onClick = onClick, modifier = modifier) {
-        Icon(
-            imageVector = icon,
+        SymbolIcon(
+            symbol = icon,
             contentDescription = contentDescription,
             tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp),
@@ -153,7 +151,7 @@ fun GlassIconAction(
 @Composable
 fun GlassIconButtonNoBackdrop(
     onClick: () -> Unit,
-    icon: ImageVector,
+    icon: VariableSymbol,
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
@@ -162,8 +160,8 @@ fun GlassIconButtonNoBackdrop(
         modifier = modifier,
         inheritTopBarMaterial = false,
     ) {
-        Icon(
-            imageVector = icon,
+        SymbolIcon(
+            symbol = icon,
             contentDescription = contentDescription,
             tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(22.dp),
@@ -182,7 +180,7 @@ fun GlassActionButton(
     onClick: () -> Unit,
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
+    icon: VariableSymbol? = null,
     enabled: Boolean = true,
     primary: Boolean = true,
     loading: Boolean = false,
@@ -219,14 +217,17 @@ fun GlassActionButton(
             horizontalArrangement = Arrangement.Center,
         ) {
             if (loading) {
-                CircularProgressIndicator(
+                MiuixCircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    color = contentColor,
                     strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = contentColor,
+                        backgroundColor = Color.Transparent,
+                    ),
                 )
             } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
+                SymbolIcon(
+                    symbol = icon,
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier.size(20.dp),

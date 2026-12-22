@@ -164,6 +164,16 @@ func (p *Proxy) MarshalJSON() ([]byte, error) {
 // URLTest get the delay for the specified URL
 // implements C.Proxy
 func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16]) (t uint16, err error) {
+	return p.urlTest(ctx, url, expectedStatus, UnifiedDelay.Load())
+}
+
+// URLTestWithUnifiedDelay runs an explicit delay test and optionally uses the
+// second-request RTT so the reported value excludes connection/TLS setup.
+func (p *Proxy) URLTestWithUnifiedDelay(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16], unifiedDelay bool) (t uint16, err error) {
+	return p.urlTest(ctx, url, expectedStatus, unifiedDelay)
+}
+
+func (p *Proxy) urlTest(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16], unifiedDelay bool) (t uint16, err error) {
 	var satisfied bool
 
 	defer func() {
@@ -202,8 +212,6 @@ func (p *Proxy) URLTest(ctx context.Context, url string, expectedStatus utils.In
 		}
 
 	}()
-
-	unifiedDelay := UnifiedDelay.Load()
 
 	addr, err := urlToMetadata(url)
 	if err != nil {

@@ -52,9 +52,10 @@ type ChangeProxyParams struct {
 }
 
 type TestDelayParams struct {
-	ProxyName string `json:"proxy-name"`
-	TestUrl   string `json:"test-url"`
-	Timeout   int64  `json:"timeout"`
+	ProxyName    string `json:"proxy-name"`
+	TestUrl      string `json:"test-url"`
+	Timeout      int64  `json:"timeout"`
+	UnifiedDelay bool   `json:"unified-delay"`
 }
 
 type ExternalProvider struct {
@@ -68,16 +69,16 @@ type ExternalProvider struct {
 }
 
 type ProxySummary struct {
-	Name    string                 `json:"name"`
-	Type    string                 `json:"type"`
-	All     []string               `json:"all"`
-	Now     string                 `json:"now"`
+	Name    string                  `json:"name"`
+	Type    string                  `json:"type"`
+	All     []string                `json:"all"`
+	Now     string                  `json:"now"`
 	History []constant.DelayHistory `json:"history"`
 }
 
 type ProxiesData struct {
-	Mode    string                  `json:"mode"`
-	All     []string                `json:"all"`
+	Mode    string                    `json:"mode"`
+	All     []string                  `json:"all"`
 	Proxies map[string]constant.Proxy `json:"proxies"`
 }
 

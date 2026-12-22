@@ -4,23 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,9 +32,12 @@ import coil.compose.AsyncImage
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.components.GlassBackButton
 import com.github.kr328.clash.ui.components.GlassPage
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -91,14 +86,14 @@ fun AboutScreen(
                             .size(82.dp)
                             .clip(CircleShape),
                     )
-                    Text(
+                    MiuixText(
                         text = "Clash Ultra",
                         color = MiuixTheme.colorScheme.onBackground,
                         fontSize = 25.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 14.dp),
                     )
-                    Text(
+                    MiuixText(
                         text = stringResource(R.string.about_version, versionName),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         fontSize = 14.sp,
@@ -109,113 +104,59 @@ fun AboutScreen(
 
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        AboutInfoRow(
-                            title = stringResource(R.string.about_device_model),
-                            value = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-                        )
-                        AboutInfoRow(
-                            title = stringResource(R.string.about_android_version),
-                            value = Build.VERSION.RELEASE,
-                        )
-                        AboutInfoRow(
-                            title = stringResource(R.string.about_app_version),
-                            value = versionName,
-                        )
-                    }
+                    BasicComponent(
+                        title = stringResource(R.string.about_device_model),
+                        summary = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+                    )
+                    BasicComponent(
+                        title = stringResource(R.string.about_android_version),
+                        summary = Build.VERSION.RELEASE,
+                    )
+                    BasicComponent(
+                        title = stringResource(R.string.about_app_version),
+                        summary = versionName,
+                    )
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tig-kira"))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.about_author_name),
+                        summary = "@TiG-Kira",
+                        startAction = {
+                            AsyncImage(
+                                model = "https://avatars.githubusercontent.com/u/297331574",
+                                contentDescription = stringResource(R.string.about_avatar_description),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape),
                             )
-                        }
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AsyncImage(
-                            model = "https://avatars.githubusercontent.com/u/297331574",
-                            contentDescription = stringResource(R.string.about_avatar_description),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.about_author_name),
-                                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "@TiG-Kira",
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                        },
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tig-kira"))
+                                )
+                            }
+                        },
+                    )
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenSourceClick,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.open_source_title),
-                                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(R.string.open_source_summary),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = stringResource(R.string.open_source_title),
+                        summary = stringResource(R.string.open_source_summary),
+                        onClick = onOpenSourceClick,
+                    )
                 }
             }
 
             item {
-                Text(
+                MiuixText(
                     text = stringResource(R.string.about_license_note),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = 12.sp,
@@ -226,29 +167,6 @@ fun AboutScreen(
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AboutInfoRow(title: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 12.sp,
-            )
-            Text(
-                text = value,
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 1.dp),
-            )
         }
     }
 }

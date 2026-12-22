@@ -26,21 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,16 +49,31 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
 import com.github.kr328.clash.service.data.ClashProfileEntity
 import com.github.kr328.clash.ui.components.GlassActionButton
-import com.github.kr328.clash.ui.components.GlassIconButtonNoBackdrop
 import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.viewmodel.ProfilesViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -133,7 +133,7 @@ fun ProfilesScreen(
                 backdrop = backdrop,
                 modifier = Modifier
                     .fillMaxWidth(),
-                icon = Icons.Default.Add,
+                icon = MiuixIcons.Symbol.Add,
             )
         },
     ) { innerPadding ->
@@ -149,8 +149,8 @@ fun ProfilesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
-                    Text(
+                    MiuixCircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                    MiuixText(
                         text = stringResource(R.string.profiles_connecting),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 14.dp),
@@ -164,20 +164,20 @@ fun ProfilesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
+                    SymbolIcon(
+                        symbol = MiuixIcons.Symbol.Folder,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
                         modifier = Modifier.size(64.dp),
                     )
-                    Text(
+                    MiuixText(
                         text = stringResource(R.string.profiles_empty_title),
                         color = MiuixTheme.colorScheme.onBackground,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 16.dp),
                     )
-                    Text(
+                    MiuixText(
                         text = stringResource(R.string.profiles_empty_hint),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         fontSize = 14.sp,
@@ -331,7 +331,6 @@ private fun ProfileCard(
     onViewConfig: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val isUrl = ClashProfileEntity.isUrlToken(profile.token)
     val accent = if (profile.active) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
     val container = if (profile.active) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainer
@@ -356,10 +355,10 @@ private fun ProfileCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isRefreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        MiuixCircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(
-                            imageVector = if (isUrl) Icons.Default.Cloud else Icons.Default.Description,
+                        SymbolIcon(
+                            symbol = if (isUrl) MiuixIcons.Symbol.CloudFill else MiuixIcons.Symbol.Document,
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(22.dp),
@@ -367,66 +366,51 @@ private fun ProfileCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Box {
-                    GlassIconButtonNoBackdrop(
-                        onClick = { expanded = true },
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.more_actions),
-                    )
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.clash_profile_edit)) },
-                            onClick = {
-                                expanded = false
-                                onEditName()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        )
-                        if (isUrl) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(id = R.string.clash_profile_edit_url)) },
-                                onClick = {
-                                    expanded = false
-                                    onEditUrl()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.clash_profile_view_config)) },
-                            onClick = {
-                                expanded = false
-                                onViewConfig()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
-                        )
-                        if (isUrl) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(id = R.string.clash_profile_refresh)) },
-                                onClick = {
-                                    expanded = false
-                                    onRefresh()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.clash_profile_remove)) },
-                            onClick = {
-                                expanded = false
-                                onDelete()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                        )
+                val menuItems = buildList {
+                    add(DropdownItem(
+                        text = stringResource(id = R.string.clash_profile_edit),
+                        onClick = onEditName,
+                        icon = { modifier -> SymbolIcon(MiuixIcons.Symbol.Edit, null, modifier) },
+                    ))
+                    if (isUrl) {
+                        add(DropdownItem(
+                            text = stringResource(id = R.string.clash_profile_edit_url),
+                            onClick = onEditUrl,
+                            icon = { modifier -> SymbolIcon(MiuixIcons.Symbol.Edit, null, modifier) },
+                        ))
                     }
+                    add(DropdownItem(
+                        text = stringResource(id = R.string.clash_profile_view_config),
+                        onClick = onViewConfig,
+                        icon = { modifier -> SymbolIcon(MiuixIcons.Symbol.Document, null, modifier) },
+                    ))
+                    if (isUrl) {
+                        add(DropdownItem(
+                            text = stringResource(id = R.string.clash_profile_refresh),
+                            onClick = onRefresh,
+                            icon = { modifier -> SymbolIcon(MiuixIcons.Symbol.Refresh, null, modifier) },
+                        ))
+                    }
+                    add(DropdownItem(
+                        text = stringResource(id = R.string.clash_profile_remove),
+                        onClick = onDelete,
+                        icon = { modifier -> SymbolIcon(MiuixIcons.Symbol.Delete, null, modifier) },
+                    ))
+                }
+                OverlayIconDropdownMenu(
+                    entry = DropdownEntry(items = menuItems),
+                    collapseOnSelection = true,
+                ) {
+                    SymbolIcon(
+                        symbol = MiuixIcons.Symbol.More,
+                        contentDescription = stringResource(R.string.more_actions),
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Text(
+            MiuixText(
                 text = profile.name,
                 color = foreground,
                 fontSize = 17.sp,
@@ -435,7 +419,7 @@ private fun ProfileCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
+            MiuixText(
                 text = if (profile.lastUpdate > 0) formatTime(profile.lastUpdate) else stringResource(R.string.profile_never_updated),
                 color = foreground.copy(alpha = 0.6f),
                 fontSize = 12.sp,
@@ -445,7 +429,7 @@ private fun ProfileCard(
             if (profile.expireTime > 0 || profile.totalTraffic > 0) {
                 Spacer(modifier = Modifier.height(8.dp))
                 if (profile.expireTime > 0) {
-                    Text(
+                    MiuixText(
                         text = stringResource(R.string.profile_expires, formatExpireTime(profile.expireTime)),
                         color = foreground.copy(alpha = 0.72f),
                         fontSize = 11.sp,
@@ -453,7 +437,7 @@ private fun ProfileCard(
                     )
                 }
                 if (profile.totalTraffic > 0) {
-                    Text(
+                    MiuixText(
                         text = formatTraffic(profile.usedTraffic, profile.totalTraffic),
                         color = foreground.copy(alpha = 0.72f),
                         fontSize = 11.sp,
@@ -464,7 +448,7 @@ private fun ProfileCard(
 
             if (profile.active) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
+                MiuixText(
                     text = stringResource(R.string.selected),
                     color = accent,
                     fontSize = 12.sp,
@@ -506,7 +490,7 @@ private fun AddProfileForm(
         if (selectedType == "url") url.isNotBlank() else fileUri != null
     )
 
-    Text(
+    MiuixText(
         text = stringResource(R.string.clash_new_profile),
         color = MiuixTheme.colorScheme.onSurface,
         fontSize = 20.sp,
@@ -522,7 +506,7 @@ private fun AddProfileForm(
             selected = selectedType == "url",
             onClick = { selectedType = "url" },
         )
-        Text(
+        MiuixText(
             text = stringResource(R.string.clash_new_profile_url_title),
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 6.dp, end = 16.dp),
@@ -531,7 +515,7 @@ private fun AddProfileForm(
             selected = selectedType == "file",
             onClick = { selectedType = "file" },
         )
-        Text(
+        MiuixText(
             text = stringResource(R.string.clash_new_profile_file_title),
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 6.dp),
@@ -539,20 +523,22 @@ private fun AddProfileForm(
     }
 
     Spacer(modifier = Modifier.height(8.dp))
-    OutlinedTextField(
+    MiuixTextField(
         value = name,
         onValueChange = { name = it },
-        label = { Text(stringResource(id = R.string.clash_profile_name)) },
+        label = stringResource(id = R.string.clash_profile_name),
+        useLabelAsPlaceholder = true,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         enabled = !importing,
     )
     Spacer(modifier = Modifier.height(8.dp))
     if (selectedType == "url") {
-        OutlinedTextField(
+        MiuixTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text(stringResource(id = R.string.clash_profile_url)) },
+            label = stringResource(id = R.string.clash_profile_url),
+            useLabelAsPlaceholder = true,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             enabled = !importing,
@@ -562,10 +548,11 @@ private fun AddProfileForm(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            MiuixTextField(
                 value = fileName,
                 onValueChange = {},
-                label = { Text(stringResource(id = R.string.clash_profile_file)) },
+                label = stringResource(id = R.string.clash_profile_file),
+                useLabelAsPlaceholder = true,
                 readOnly = true,
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -581,7 +568,7 @@ private fun AddProfileForm(
 
     if (viewModel.importStatus == ProfilesViewModel.ImportStatus.Error) {
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
+        MiuixText(
             text = viewModel.importMessage,
             color = MiuixTheme.colorScheme.error,
             fontSize = 13.sp,
@@ -590,8 +577,8 @@ private fun AddProfileForm(
     if (importing) {
         Spacer(modifier = Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Text(
+            MiuixCircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            MiuixText(
                 text = stringResource(id = R.string.clash_profile_updating),
                 color = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 8.dp),
@@ -638,10 +625,11 @@ private fun EditNameDialog(
         title = stringResource(R.string.clash_profile_edit),
         onDismissRequest = onDismiss,
     ) {
-        OutlinedTextField(
+        MiuixTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text(stringResource(id = R.string.clash_profile_name)) },
+            label = stringResource(id = R.string.clash_profile_name),
+            useLabelAsPlaceholder = true,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -678,10 +666,11 @@ private fun EditUrlDialog(
         title = stringResource(R.string.clash_profile_edit_url),
         onDismissRequest = onDismiss,
     ) {
-        OutlinedTextField(
+        MiuixTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text(stringResource(id = R.string.clash_profile_url)) },
+            label = stringResource(id = R.string.clash_profile_url),
+            useLabelAsPlaceholder = true,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -742,7 +731,7 @@ private fun ViewConfigDialog(
                 .padding(12.dp),
         ) {
             if (loadError != null) {
-                Text(
+                MiuixText(
                     text = loadError ?: "",
                     color = MiuixTheme.colorScheme.error,
                     fontSize = 14.sp,

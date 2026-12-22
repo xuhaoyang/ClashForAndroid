@@ -30,7 +30,10 @@ class Clash(
 ) {
     companion object {
         const val DEFAULT_URL_TEST_TIMEOUT = 5000
-        const val DEFAULT_URL_TEST_URL = "https://cp.cloudflare.com/generate_204"
+        // Standard mihomo probe: valid 204 endpoint, HTTPS avoids provider
+        // interception. Manual tests below enable unified-delay to exclude
+        // TCP/TLS setup from the reported number.
+        const val DEFAULT_URL_TEST_URL = "https://www.gstatic.com/generate_204"
 
         @Volatile
         var protectCallback: ((Int) -> Boolean)? = null
@@ -477,6 +480,7 @@ class Clash(
                 put("proxy-name", proxy)
                 put("test-url", DEFAULT_URL_TEST_URL)
                 put("timeout", DEFAULT_URL_TEST_TIMEOUT)
+                put("unified-delay", true)
             }
             val paramsJson = params.toString()
             Log.i("startUrlTest: params for $proxy: $paramsJson")

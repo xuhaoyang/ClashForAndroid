@@ -2,7 +2,6 @@ package com.github.kr328.clash.ui.screens
 
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,12 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FlipCameraAndroid
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -28,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,11 +34,16 @@ import com.github.kr328.clash.ui.components.GlassPage
 import com.github.kr328.clash.viewmodel.SettingsViewModel
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.RadioButton
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Clear
+import top.yukonga.miuix.kmp.icon.symbol.FlipRight
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.preference.CheckboxLocation
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -80,17 +77,17 @@ fun AccessControlScreen(
             if (viewModel.accessControlMode != 0) {
                 GlassIconAction(
                     onClick = viewModel::selectAllApps,
-                    icon = Icons.Default.SelectAll,
+                    icon = MiuixIcons.Symbol.SelectAll,
                     contentDescription = stringResource(R.string.access_setting_select_all),
                 )
                 GlassIconAction(
                     onClick = viewModel::invertSelection,
-                    icon = Icons.Default.FlipCameraAndroid,
+                    icon = MiuixIcons.Symbol.FlipRight,
                     contentDescription = stringResource(R.string.access_setting_select_invert),
                 )
                 GlassIconAction(
                     onClick = viewModel::clearSelection,
-                    icon = Icons.Default.Clear,
+                    icon = MiuixIcons.Symbol.Clear,
                     contentDescription = stringResource(R.string.access_setting_clean_selection),
                 )
             }
@@ -118,7 +115,7 @@ fun AccessControlScreen(
             if (viewModel.accessControlMode != 0) {
                 if (!viewModel.appsLoaded) {
                     item {
-                        Text(
+                        MiuixText(
                             text = stringResource(R.string.access_setting_loading),
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier
@@ -148,62 +145,24 @@ private fun ModeSelectorCard(
     onModeSelected: (Int) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column {
-            ModeItem(
-                title = stringResource(R.string.access_setting_allow_all),
-                subtitle = stringResource(R.string.access_setting_allow_all_summary),
-                selected = selectedMode == 0,
-                onClick = { onModeSelected(0) },
-            )
-            ModeItem(
-                title = stringResource(R.string.access_setting_allow),
-                subtitle = stringResource(R.string.access_setting_allow_summary),
-                selected = selectedMode == 1,
-                onClick = { onModeSelected(1) },
-            )
-            ModeItem(
-                title = stringResource(R.string.access_setting_disallow),
-                subtitle = stringResource(R.string.access_setting_disallow_summary),
-                selected = selectedMode == 2,
-                onClick = { onModeSelected(2) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModeItem(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp),
-        ) {
-            Text(
-                text = title,
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = subtitle,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        RadioButtonPreference(
+            title = stringResource(R.string.access_setting_allow_all),
+            summary = stringResource(R.string.access_setting_allow_all_summary),
+            selected = selectedMode == 0,
+            onClick = { onModeSelected(0) },
+        )
+        RadioButtonPreference(
+            title = stringResource(R.string.access_setting_allow),
+            summary = stringResource(R.string.access_setting_allow_summary),
+            selected = selectedMode == 1,
+            onClick = { onModeSelected(1) },
+        )
+        RadioButtonPreference(
+            title = stringResource(R.string.access_setting_disallow),
+            summary = stringResource(R.string.access_setting_disallow_summary),
+            selected = selectedMode == 2,
+            onClick = { onModeSelected(2) },
+        )
     }
 }
 
@@ -215,51 +174,23 @@ private fun AppItemRow(
     selected: Boolean,
     onToggle: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(
-            color = if (selected) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.surfaceContainer,
-        ),
-        onClick = onToggle,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(
-                painter = rememberDrawablePainter(icon),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(
-                    text = appName,
-                    color = MiuixTheme.colorScheme.onSurfaceContainer,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    Card(modifier = Modifier.fillMaxWidth()) {
+        CheckboxPreference(
+            title = appName,
+            summary = packageName,
+            checked = selected,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.fillMaxWidth(),
+            checkboxLocation = CheckboxLocation.End,
+            startAction = {
+                Image(
+                    painter = rememberDrawablePainter(icon),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp)),
                 )
-                Text(
-                    text = packageName,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Checkbox(
-                state = ToggleableState(selected),
-                onClick = null,
-            )
-        }
+            },
+        )
     }
 }

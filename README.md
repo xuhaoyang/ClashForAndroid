@@ -7,12 +7,12 @@
 - **概览**：连接状态、运行时长、实时上下行速率与累计流量、当前出口 IP/地区、Rule / Global / Direct 模式切换、核心/TUN 强制重启。
 - **配置文件**：订阅链接导入、本地 YAML 导入；导入时由 mihomo 完整校验，语法或规则错误会直接显示在导入窗口，不会覆盖当前配置；校验通过后自动设为当前配置并启动核心，代理页会立即刷新；支持订阅更新（含 `subscription-userinfo` 流量信息）、编辑名称/URL、查看并直接编辑配置、删除。
 - **地理数据**：内置来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的 `geoip.metadb` 与 `GeoSite.dat`，启动核心时自动安装到核心目录，`GEOIP`/`GEOSITE` 规则无需先联网下载即可解析；若核心仍需要下载其他地理数据，会在响应体完整读取后才取消请求，并先写入临时文件，避免出现 `context canceled` 或残缺数据库。
-- **代理**：按代理组切换节点、URL 延迟测试、延迟质量显示、选择结果持久化。
+- **代理**：按代理组切换节点、URL 延迟测试、延迟质量显示、选择结果持久化。手动延迟测试使用标准 `https://www.gstatic.com/generate_204` 探测地址，并启用 `unified-delay` 以第二个请求的 RTT 计时，扣除 TCP/TLS 建连耗时，避免把握手时间误当作节点延迟。
 - **日志**：实时接收 mihomo 日志，本地保存最近 200 条，支持清空；断线重连后自动重新订阅日志通道。
 - **自定义 Hosts**：逐行校验标准 hosts 语法（IP + 一个或多个域名、IPv6、通配符域名、注释），保存后立即重载当前核心配置生效。
 - **VPN 与访问控制**：VPN / 仅代理双模式、IPv6、绕过私有网络、全局/白名单/黑名单应用访问控制。
 - **系统集成**：启动时自动连接（可选）、快捷设置磁贴、前台通知、开机自启（可选）、VPN 权限申请流程。
-- **外观**：Miuix **0.9.5-rc06** 与 `miuix-glass`：所有页面使用 `GlassTopAppBar`、顶部栏 `GlassIconButton`、悬浮 `GlassNavigationBar`，主操作使用基于 `glassPanel` 的悬浮玻璃按钮。所有页面共享取景层并按滚动内容渐隐顶栏；主操作按钮与底部导航栏左右边缘对齐。支持跟随系统/浅色/深色主题，以及跟随系统/简体中文/English 语言切换。
+- **外观**：Miuix **0.9.5-rc06** 与 `miuix-glass`：所有页面使用 `GlassTopAppBar`、顶部栏 `GlassIconButton`、悬浮 `GlassNavigationBar`，主操作使用基于 `glassPanel` 的悬浮玻璃按钮。所有页面共享取景层并按滚动内容渐隐顶栏；主操作按钮与底部导航栏左右边缘对齐。全应用不再使用 Material3 图标或控件：顶栏、底栏与列表图标统一为 Miuix variable symbols；设置项使用 `ArrowPreference` / `SwitchPreference`，单选与复选列表使用 `RadioButtonPreference` / `CheckboxPreference`，文本输入、进度指示、下拉菜单与页面文本均使用 Miuix 组件。支持跟随系统/浅色/深色主题，以及跟随系统/简体中文/English 语言切换。
 
 > 关闭 VPN 会真正停止核心并释放监听；更换 IPv6、私有网络或访问控制设置后，将在下次建立 VPN 时生效。
 

@@ -20,17 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,14 +44,25 @@ import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.components.GlassActionButton
 import com.github.kr328.clash.ui.components.GlassIconAction
 import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.viewmodel.DashboardViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ConnectionSpeed
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun formatBytes(bytes: Long): String {
@@ -117,7 +117,7 @@ fun DashboardScreen(
             if (viewModel.isVpnRunning) {
                 GlassIconAction(
                     onClick = { showForceRestartDialog = true },
-                    icon = Icons.Default.RestartAlt,
+                    icon = MiuixIcons.Symbol.Refresh,
                     contentDescription = stringResource(R.string.force_restart_core),
                 )
             }
@@ -140,7 +140,7 @@ fun DashboardScreen(
                 backdrop = backdrop,
                 modifier = Modifier
                     .fillMaxWidth(),
-                icon = if (viewModel.isVpnRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                icon = if (viewModel.isVpnRunning) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play,
             )
         },
     ) { innerPadding ->
@@ -266,9 +266,9 @@ fun StatusCard(
                         .offset(38.dp, 45.dp),
                     contentAlignment = Alignment.BottomEnd,
                 ) {
-                    Icon(
+                    SymbolIcon(
+                        symbol = MiuixIcons.Symbol.Ok,
                         modifier = Modifier.size(170.dp),
-                        imageVector = Icons.Rounded.CheckCircleOutline,
                         tint = Color(0xFF36D167),
                         contentDescription = null,
                     )
@@ -280,9 +280,9 @@ fun StatusCard(
                         .offset(38.dp, 45.dp),
                     contentAlignment = Alignment.BottomEnd,
                 ) {
-                    Icon(
+                    SymbolIcon(
+                        symbol = MiuixIcons.Symbol.Error1,
                         modifier = Modifier.size(170.dp),
-                        imageVector = Icons.Rounded.ErrorOutline,
                         tint = Color(0xFFE53935),
                         contentDescription = null,
                     )
@@ -293,7 +293,7 @@ fun StatusCard(
                     .fillMaxSize()
                     .padding(all = 16.dp),
             ) {
-                Text(
+                MiuixText(
                     modifier = Modifier.fillMaxWidth(),
                     text = when {
                         isInitFailed -> stringResource(R.string.dashboard_init_failed)
@@ -305,7 +305,7 @@ fun StatusCard(
                 )
                 if (isInitFailed && errorMessage.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    MiuixText(
                         modifier = Modifier.fillMaxWidth(),
                         text = errorMessage,
                         fontSize = 12.sp,
@@ -314,7 +314,7 @@ fun StatusCard(
                     )
                 } else if (isRunning) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    MiuixText(
                         modifier = Modifier.fillMaxWidth(),
                         text = stringResource(id = R.string.clash_status_forwarded_traffic)
                             .format(formatBytes(downloadTotal + uploadTotal)),
@@ -346,18 +346,18 @@ fun TrafficCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
+                SymbolIcon(
+                    symbol = MiuixIcons.Symbol.ConnectionSpeed,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
+                MiuixText(
                     text = stringResource(id = R.string.traffic_stats),
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -366,31 +366,31 @@ fun TrafficCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
+                    MiuixText(
                         text = "↓ ${formatSpeed(downloadSpeed)}",
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MiuixTheme.colorScheme.primary,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    MiuixText(
                         text = "${stringResource(id = R.string.download)}: ${formatBytes(downloadTotal)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
+                    MiuixText(
                         text = "↑ ${formatSpeed(uploadSpeed)}",
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        color = MiuixTheme.colorScheme.primaryVariant,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    MiuixText(
                         text = "${stringResource(id = R.string.upload)}: ${formatBytes(uploadTotal)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -403,61 +403,18 @@ private fun ModeCard(
     mode: String,
     onModeChange: (String) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ModeTab(
-                text = stringResource(R.string.clash_proxy_manage_summary_rule),
-                selected = mode == "Rule",
-                onClick = { onModeChange("Rule") },
-                modifier = Modifier.weight(1f),
-            )
-            ModeTab(
-                text = stringResource(R.string.clash_proxy_manage_summary_global),
-                selected = mode == "Global",
-                onClick = { onModeChange("Global") },
-                modifier = Modifier.weight(1f),
-            )
-            ModeTab(
-                text = stringResource(R.string.clash_proxy_manage_summary_direct),
-                selected = mode == "Direct",
-                onClick = { onModeChange("Direct") },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModeTab(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val background = if (selected) MiuixTheme.colorScheme.primary else Color.Transparent
-    val content = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(background)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = content,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-    }
+    val modes = listOf("Rule", "Global", "Direct")
+    val tabs = listOf(
+        stringResource(R.string.clash_proxy_manage_summary_rule),
+        stringResource(R.string.clash_proxy_manage_summary_global),
+        stringResource(R.string.clash_proxy_manage_summary_direct),
+    )
+    TabRow(
+        tabs = tabs,
+        selectedTabIndex = modes.indexOf(mode).coerceAtLeast(0),
+        onTabSelected = { onModeChange(modes[it]) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -468,44 +425,13 @@ private fun ProfileSummaryCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.active_configuration),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = profileName.ifBlank { stringResource(R.string.clash_profiles_summary_unselected) },
-                    color = MiuixTheme.colorScheme.onSurfaceContainer,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                if (proxyName.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = proxyName,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
+        val activeLabel = stringResource(R.string.active_configuration)
+        ArrowPreference(
+            title = profileName.ifBlank { stringResource(R.string.clash_profiles_summary_unselected) },
+            summary = if (proxyName.isNotBlank()) "$activeLabel · $proxyName" else activeLabel,
+            onClick = onClick,
+        )
     }
 }
 
@@ -517,7 +443,7 @@ private fun NetworkCard(ipAddress: String, country: String) {
                 .fillMaxWidth()
                 .padding(18.dp),
         ) {
-            Text(
+            MiuixText(
                 text = stringResource(R.string.network_info),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = 12.sp,
@@ -543,12 +469,12 @@ private fun InfoLine(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
+        MiuixText(
             text = label,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 14.sp,
         )
-        Text(
+        MiuixText(
             text = value,
             color = MiuixTheme.colorScheme.onSurfaceContainer,
             fontSize = 14.sp,

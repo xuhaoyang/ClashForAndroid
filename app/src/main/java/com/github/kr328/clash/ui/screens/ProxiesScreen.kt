@@ -14,13 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,13 +36,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.components.GlassActionButton
 import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.ui.theme.warningColor
 import com.github.kr328.clash.viewmodel.ProxiesViewModel
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.SignalStrength
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -128,7 +130,7 @@ fun ProxiesScreen(
                     backdrop = backdrop,
                     modifier = Modifier
                         .fillMaxWidth(),
-                    icon = Icons.Default.Refresh,
+                    icon = MiuixIcons.Symbol.Refresh,
                     loading = viewModel.isTesting,
                 )
             }
@@ -212,12 +214,12 @@ private fun ProfileErrorBanner(message: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Text(
+            MiuixText(
                 text = stringResource(R.string.profile_load_failed),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
+            MiuixText(
                 text = message,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -242,16 +244,16 @@ private fun CenteredState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (loading) {
-            CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+            MiuixCircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
         } else {
-            Icon(
-                imageVector = Icons.Default.Cloud,
+            SymbolIcon(
+                symbol = MiuixIcons.Symbol.CloudFill,
                 contentDescription = null,
                 modifier = Modifier.size(60.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
             )
         }
-        Text(
+        MiuixText(
             text = title,
             color = MiuixTheme.colorScheme.onBackground,
             fontSize = 18.sp,
@@ -260,7 +262,7 @@ private fun CenteredState(
             modifier = Modifier.padding(top = 16.dp),
         )
         if (subtitle != null) {
-            Text(
+            MiuixText(
                 text = subtitle,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = 14.sp,
@@ -301,50 +303,30 @@ private fun ProxyItemCard(
         colors = CardDefaults.defaultColors(color = background, contentColor = foreground),
         onClick = if (selectable) onClick else null,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Cloud,
-                    contentDescription = null,
-                    tint = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(
-                    text = proxy.name,
-                    color = foreground,
-                    fontSize = 16.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (proxy.type.isNotEmpty()) {
-                    Text(
-                        text = proxy.type.uppercase(),
-                        color = foreground.copy(alpha = 0.58f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
+        BasicComponent(
+            title = proxy.name,
+            titleColor = BasicComponentDefaults.titleColor(color = foreground),
+            summary = proxy.type.uppercase().ifEmpty { null },
+            summaryColor = BasicComponentDefaults.summaryColor(color = foreground.copy(alpha = 0.58f)),
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            startAction = {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SymbolIcon(
+                        symbol = MiuixIcons.Symbol.CloudFill,
+                        contentDescription = null,
+                        tint = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-            }
-
-            when {
+            },
+            endActions = {
+                when {
                 proxy.isTimeout -> LatencyBadge(stringResource(R.string.timeout), MiuixTheme.colorScheme.error)
                 proxy.delay != null -> {
                     val latencyColor = when {
@@ -353,14 +335,14 @@ private fun ProxyItemCard(
                         else -> MiuixTheme.colorScheme.error
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.SignalCellularAlt,
+                        SymbolIcon(
+                            symbol = MiuixIcons.Symbol.SignalStrength,
                             contentDescription = null,
                             tint = latencyColor,
                             modifier = Modifier.size(16.dp),
                         )
                         SpacerWidth(4.dp)
-                        Text(
+                        MiuixText(
                             text = "${proxy.delay}ms",
                             color = latencyColor,
                             fontSize = 13.sp,
@@ -368,20 +350,21 @@ private fun ProxyItemCard(
                         )
                     }
                 }
-                isSelected -> Text(
+                isSelected -> MiuixText(
                     text = stringResource(R.string.selected),
                     color = MiuixTheme.colorScheme.primary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-            }
-        }
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun LatencyBadge(text: String, color: androidx.compose.ui.graphics.Color) {
-    Text(
+    MiuixText(
         text = text,
         color = color,
         fontSize = 12.sp,

@@ -3,7 +3,6 @@ package com.github.kr328.clash.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,52 +14,49 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Power
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kr328.clash.MainApplication
 import com.github.kr328.clash.R
 import com.github.kr328.clash.ui.components.GlassPage
+import com.github.kr328.clash.ui.components.PreferenceIcon
 import com.github.kr328.clash.ui.theme.AppThemeMode
 import com.github.kr328.clash.ui.theme.ThemeController
 import com.github.kr328.clash.viewmodel.SettingsViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AccessControl
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.IpAddress
+import top.yukonga.miuix.kmp.icon.symbol.Power
+import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.icon.symbol.SubnetMask
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.icon.symbol.Translate
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun appVersionName(context: android.content.Context): String {
@@ -208,47 +204,47 @@ private fun SettingsHome(
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SettingsRow(
-                        icon = Icons.Default.SwapHoriz,
+                    ArrowPreference(
                         title = stringResource(R.string.proxy_mode_title),
-                        subtitle = proxyModeLabel,
+                        summary = proxyModeLabel,
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.GlobalVpn) },
                         onClick = { showProxyModeDialog = true },
                     )
-                    SettingsSwitchRow(
-                        icon = Icons.Default.Power,
+                    SwitchPreference(
                         title = stringResource(R.string.application_setting_start_on_boot),
-                        subtitle = stringResource(R.string.application_setting_start_on_boot_summary),
+                        summary = stringResource(R.string.application_setting_start_on_boot_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.Power) },
                         checked = viewModel.startOnBoot,
                         onCheckedChange = viewModel::updateStartOnBoot,
                     )
-                    SettingsSwitchRow(
-                        icon = Icons.Default.NetworkCheck,
+                    SwitchPreference(
                         title = stringResource(R.string.proxy_setting_vpn_setting_ipv6),
-                        subtitle = stringResource(R.string.proxy_setting_vpn_setting_ipv6_summary),
+                        summary = stringResource(R.string.proxy_setting_vpn_setting_ipv6_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.IpAddress) },
                         checked = viewModel.ipv6Enabled,
                         onCheckedChange = viewModel::updateIPv6Enabled,
                     )
-                    SettingsSwitchRow(
-                        icon = Icons.Default.Wifi,
+                    SwitchPreference(
                         title = stringResource(R.string.proxy_setting_vpn_setting_bypass_private_network),
-                        subtitle = stringResource(R.string.proxy_setting_vpn_setting_bypass_private_network_summary),
+                        summary = stringResource(R.string.proxy_setting_vpn_setting_bypass_private_network_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.SubnetMask) },
                         checked = viewModel.bypassPrivateNetwork,
                         onCheckedChange = viewModel::updateBypassPrivateNetwork,
                     )
-                    SettingsRow(
-                        icon = Icons.Default.Apps,
+                    ArrowPreference(
                         title = stringResource(R.string.proxy_setting_vpn_setting_access_control),
-                        subtitle = stringResource(R.string.proxy_setting_vpn_setting_access_control_summary),
+                        summary = stringResource(R.string.proxy_setting_vpn_setting_access_control_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.AccessControl) },
                         onClick = onAccessControl,
                     )
-                    SettingsRow(
-                        icon = Icons.Default.Edit,
+                    ArrowPreference(
                         title = stringResource(R.string.custom_hosts_title),
-                        subtitle = stringResource(R.string.custom_hosts_summary),
+                        summary = stringResource(R.string.custom_hosts_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.Edit) },
                         onClick = onCustomHosts,
                     )
                 }
-                Text(
+                MiuixText(
                     text = stringResource(R.string.vpn_settings_apply_hint),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = 12.sp,
@@ -262,16 +258,16 @@ private fun SettingsHome(
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SettingsRow(
-                        icon = Icons.Default.Palette,
+                    ArrowPreference(
                         title = stringResource(R.string.theme_title),
-                        subtitle = themeLabel,
+                        summary = themeLabel,
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.Theme) },
                         onClick = { showThemeDialog = true },
                     )
-                    SettingsRow(
-                        icon = Icons.Default.Language,
+                    ArrowPreference(
                         title = stringResource(R.string.language),
-                        subtitle = languageLabel,
+                        summary = languageLabel,
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.Translate) },
                         onClick = { showLanguageDialog = true },
                     )
                 }
@@ -283,16 +279,16 @@ private fun SettingsHome(
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SettingsRow(
-                        icon = Icons.Default.Info,
+                    ArrowPreference(
                         title = "Clash Ultra",
-                        subtitle = "v$versionName",
+                        summary = "v$versionName",
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.Info) },
                         onClick = onAbout,
                     )
-                    SettingsRow(
-                        icon = Icons.Default.Security,
+                    ArrowPreference(
                         title = stringResource(R.string.open_source_licenses_title),
-                        subtitle = stringResource(R.string.open_source_licenses_summary),
+                        summary = stringResource(R.string.open_source_licenses_summary),
+                        startAction = { PreferenceIcon(MiuixIcons.Symbol.PrivacySecurity) },
                         onClick = onOpenSource,
                     )
                 }
@@ -305,8 +301,8 @@ private fun SettingsHome(
         title = stringResource(R.string.proxy_mode_title),
         onDismissRequest = { showProxyModeDialog = false },
     ) {
-        ChoiceRow(
-            text = stringResource(R.string.proxy_setting_vpn_mode),
+        RadioButtonPreference(
+            title = stringResource(R.string.proxy_setting_vpn_mode),
             summary = stringResource(R.string.proxy_setting_vpn_mode_summary),
             selected = viewModel.proxyMode == MainApplication.PROXY_MODE_VPN,
             onClick = {
@@ -314,8 +310,8 @@ private fun SettingsHome(
                 showProxyModeDialog = false
             },
         )
-        ChoiceRow(
-            text = stringResource(R.string.proxy_setting_proxy_mode),
+        RadioButtonPreference(
+            title = stringResource(R.string.proxy_setting_proxy_mode),
             summary = stringResource(R.string.proxy_setting_proxy_mode_summary),
             selected = viewModel.proxyMode == MainApplication.PROXY_MODE_PROXY_ONLY,
             onClick = {
@@ -337,8 +333,8 @@ private fun SettingsHome(
         onDismissRequest = { showThemeDialog = false },
     ) {
         AppThemeMode.entries.forEach { mode ->
-            ChoiceRow(
-                text = when (mode) {
+            RadioButtonPreference(
+                title = when (mode) {
                     AppThemeMode.SYSTEM -> stringResource(R.string.theme_system)
                     AppThemeMode.LIGHT -> stringResource(R.string.theme_light)
                     AppThemeMode.DARK -> stringResource(R.string.theme_dark)
@@ -363,24 +359,24 @@ private fun SettingsHome(
         title = stringResource(R.string.language),
         onDismissRequest = { showLanguageDialog = false },
     ) {
-        ChoiceRow(
-            text = stringResource(R.string.language_system),
+        RadioButtonPreference(
+            title = stringResource(R.string.language_system),
             selected = localeTags.isEmpty(),
             onClick = {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
                 showLanguageDialog = false
             },
         )
-        ChoiceRow(
-            text = stringResource(R.string.language_chinese),
+        RadioButtonPreference(
+            title = stringResource(R.string.language_chinese),
             selected = localeTags.startsWith("zh"),
             onClick = {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("zh-CN"))
                 showLanguageDialog = false
             },
         )
-        ChoiceRow(
-            text = stringResource(R.string.language_english),
+        RadioButtonPreference(
+            title = stringResource(R.string.language_english),
             selected = localeTags.startsWith("en"),
             onClick = {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
@@ -393,139 +389,5 @@ private fun SettingsHome(
             onClick = { showLanguageDialog = false },
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-@Composable
-private fun SettingsRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String?,
-    onClick: (() -> Unit)? = null,
-    trailIcon: ImageVector = Icons.Default.ChevronRight,
-    hiddenTrail: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.width(24.dp),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp),
-        ) {
-            Text(
-                text = title,
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        if (!hiddenTrail) {
-            Icon(
-                imageVector = trailIcon,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String?,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.width(24.dp),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp),
-        ) {
-            Text(
-                text = title,
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
-    }
-}
-
-@Composable
-private fun ChoiceRow(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    summary: String? = null,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(modifier = Modifier.padding(start = 10.dp)) {
-            Text(
-                text = text,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
-            if (!summary.isNullOrBlank()) {
-                Text(
-                    text = summary,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
     }
 }

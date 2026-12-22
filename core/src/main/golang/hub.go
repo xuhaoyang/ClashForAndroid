@@ -358,7 +358,12 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 
 		log.Infoln("[DelayTest] Calling URLTest for %s with url %s", params.ProxyName, testUrl)
 
-		delay, err := proxy.URLTest(ctx, testUrl, expectedStatus)
+		var delay uint16
+		if p, ok := proxy.(*adapter.Proxy); ok {
+			delay, err = p.URLTestWithUnifiedDelay(ctx, testUrl, expectedStatus, params.UnifiedDelay)
+		} else {
+			delay, err = proxy.URLTest(ctx, testUrl, expectedStatus)
+		}
 		if err != nil || delay == 0 {
 			log.Warnln("[DelayTest] Test failed for %s: delay=%d, err=%v", params.ProxyName, delay, err)
 			delayData.Value = -1

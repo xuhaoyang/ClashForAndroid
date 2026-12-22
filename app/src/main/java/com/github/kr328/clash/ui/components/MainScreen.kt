@@ -7,12 +7,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.kr328.clash.R
@@ -33,10 +26,19 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class ShellDestination(
-    val icon: ImageVector,
+    val icon: VariableSymbol,
     val labelResId: Int,
 )
 
@@ -47,16 +49,19 @@ fun MainScreen(vpnPermissionLauncher: ActivityResultLauncher<android.content.Int
 
     val destinations = remember {
         listOf(
-            ShellDestination(Icons.Default.Dashboard, R.string.dashboard),
-            ShellDestination(Icons.Default.SwapHoriz, R.string.clash_proxy_manage),
-            ShellDestination(Icons.Default.Folder, R.string.clash_profiles),
-            ShellDestination(Icons.AutoMirrored.Filled.Notes, R.string.clash_logs),
-            ShellDestination(Icons.Default.Settings, R.string.clash_settings),
+            ShellDestination(MiuixIcons.Symbol.HomeScreen, R.string.dashboard),
+            ShellDestination(MiuixIcons.Symbol.GlobalVpn, R.string.clash_proxy_manage),
+            ShellDestination(MiuixIcons.Symbol.Folder, R.string.clash_profiles),
+            ShellDestination(MiuixIcons.Symbol.Notes, R.string.clash_logs),
+            ShellDestination(MiuixIcons.Symbol.Settings, R.string.clash_settings),
         )
     }
     val navigationItems = destinations.map { destination ->
+        val icon = remember(destination.icon) {
+            destination.icon.toImageVector(weight = SymbolWeights.Medium)
+        }
         GlassNavigationItem(
-            icon = destination.icon,
+            icon = icon,
             label = stringResource(destination.labelResId),
             contentDescription = stringResource(destination.labelResId),
         )
