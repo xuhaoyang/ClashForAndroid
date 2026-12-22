@@ -41,7 +41,6 @@ android {
 
     sourceSets {
         main {
-            assets.srcDirs += ["$buildDir/intermediates/dynamic_assets"]
             jniLibs.srcDirs += ["$buildDir/intermediates/native_output"]
         }
     }
@@ -76,31 +75,6 @@ afterEvaluate {
             task.dependsOn(ts)
     }
 
-    def ds = tasks.register("downloadMMDB", MMDBDowloadTask.class) {
-        onlyIf {
-            System.currentTimeMillis() - file("$buildDir/intermediates/cache/Country.mmdb").lastModified() > 24 * 3600 * 1000L
-        }
-
-        output = "$buildDir/intermediates/cache/Country.mmdb"
-    }
-
-    def es = tasks.register("extractMMDB", Copy.class) {
-        onlyIf {
-            file("$buildDir/intermediates/cache/Country.mmdb").exists() &&
-                file("$buildDir/intermediates/cache/Country.mmdb").lastModified() > file("$buildDir/intermediates/dynamic_assets/Country.mmdb").lastModified()
-        }
-
-        from "$buildDir/intermediates/cache/Country.mmdb"
-        into "$buildDir/intermediates/dynamic_assets"
-        rename { "Country.mmdb" }
-
-        dependsOn ds
-    }
-
-    for ( task in tasks ) {
-        if ( task.name.contains("generate") && task.name.contains("Assets") )
-            task.dependsOn(es)
-    }
 }
 
 repositories {

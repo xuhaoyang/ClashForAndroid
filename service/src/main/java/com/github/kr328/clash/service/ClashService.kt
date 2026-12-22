@@ -244,6 +244,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         Log.i("ClashService.onCreate: enter")
 
         profileService = ClashProfileService(this, this)
+        ensureBundledGeoData()
 
         try {
             clash = Clash(
@@ -277,6 +278,36 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         })
 
         Log.i("ClashService.onCreate: completed")
+    }
+
+    private fun ensureBundledGeoData() {
+        try {
+            val dir = File(filesDir, "clash").apply { mkdirs() }
+            copyBundledAsset("geodata/geoip.metadb", File(dir, "geoip.metadb"))
+            copyBundledAsset("geodata/GeoSite.dat", File(dir, "GeoSite.dat"))
+            // Older builds could leave a truncated or partial MMDB under one of
+            // these names after a failed download. Keep only the bundled valid DB.
+            listOf("Country.mmdb", "GEOIP.metadb", "geoip.db").forEach { name ->
+                File(dir, name).delete()
+            }
+            Log.i("ClashService.ensureBundledGeoData: GeoIP/GeoSite ready")
+        } catch (e: Exception) {
+            Log.w("ClashService.ensureBundledGeoData failed", e)
+        }
+    }
+
+    private fun copyBundledAsset(assetPath: String, target: File) {
+        val temp = File(target.parentFile, "${target.name}.bundled")
+        try {
+            assets.open(assetPath).use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temp.length() > 0L) { "Bundled asset $assetPath is empty" }
+            if (target.exists()) check(target.delete()) { "Unable to replace $target" }
+            check(temp.renameTo(target)) { "Unable to install $target" }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

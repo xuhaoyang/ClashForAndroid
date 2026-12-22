@@ -71,7 +71,7 @@ func SetASNUrl(url string) {
 
 func downloadToPath(url string, path string) (err error) {
 	urls := []string{url}
-	
+
 	if strings.Contains(url, "github.com/MetaCubeX/meta-rules-dat") {
 		proxyUrl := "https://gh-proxy.com/" + url
 		keccakUrl := strings.Replace(url, "github.com/MetaCubeX/meta-rules-dat/releases/download/latest/", "hub.keccak.top/MetaCubeX/meta-rules-dat/releases/download/latest/", 1)
@@ -81,41 +81,59 @@ func downloadToPath(url string, path string) (err error) {
 		urls = []string{keccakUrl, proxyUrl, url}
 	}
 
+	var lastErr error
 	for i, u := range urls {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second*90)
-		resp, err := mihomoHttp.HttpRequest(ctx, u, http.MethodGet, nil, nil)
-		cancel()
-		if err != nil {
-			if i < len(urls)-1 {
-				log.Warnln("Failed to download from URL attempt %d: %v", i+1, err)
-				continue
-			}
-			return fmt.Errorf("can't download: %w", err)
+		if err := downloadGeoDataFile(u, path); err != nil {
+			lastErr = err
+			log.Warnln("Failed to download from URL attempt %d: %v", i+1, err)
+			continue
 		}
-		defer resp.Body.Close()
-
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			if i < len(urls)-1 {
-				log.Warnln("Failed to open file: %v", err)
-				continue
-			}
-			return err
-		}
-		_, err = io.Copy(f, resp.Body)
-		f.Close()
-		if err != nil {
-			if i < len(urls)-1 {
-				log.Warnln("Failed to copy content: %v", err)
-				continue
-			}
-			return err
-		}
-
 		return nil
 	}
 
+	if lastErr != nil {
+		return fmt.Errorf("can't download: %w", lastErr)
+	}
 	return fmt.Errorf("all download attempts failed")
+}
+
+func downloadGeoDataFile(url string, path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*90)
+	// Keep the request context alive for the whole body read. Cancelling it as
+	// soon as response headers arrive makes io.Copy fail with "context canceled".
+	defer cancel()
+
+	resp, err := mihomoHttp.HttpRequest(ctx, url, http.MethodGet, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("unexpected HTTP status: %s", resp.Status)
+	}
+
+	// Download to a temporary file so an interrupted transfer never leaves a
+	// truncated database at the real path.
+	tempPath := path + ".download"
+	f, err := os.OpenFile(tempPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(f, resp.Body)
+	closeErr := f.Close()
+	if copyErr != nil {
+		_ = os.Remove(tempPath)
+		return copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(tempPath)
+		return closeErr
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		_ = os.Remove(tempPath)
+		return err
+	}
+	return nil
 }
 
 func InitGeoSite() error {
