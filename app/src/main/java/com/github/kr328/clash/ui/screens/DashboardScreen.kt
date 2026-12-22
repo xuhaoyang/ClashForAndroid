@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +51,7 @@ import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.viewmodel.DashboardViewModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -56,8 +60,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ConnectionSpeed
-import top.yukonga.miuix.kmp.icon.symbol.Error1
-import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
@@ -266,8 +268,8 @@ fun StatusCard(
                         .offset(38.dp, 45.dp),
                     contentAlignment = Alignment.BottomEnd,
                 ) {
-                    SymbolIcon(
-                        symbol = MiuixIcons.Symbol.Ok,
+                    MiuixIcon(
+                        imageVector = Icons.Rounded.CheckCircleOutline,
                         modifier = Modifier.size(170.dp),
                         tint = Color(0xFF36D167),
                         contentDescription = null,
@@ -280,8 +282,8 @@ fun StatusCard(
                         .offset(38.dp, 45.dp),
                     contentAlignment = Alignment.BottomEnd,
                 ) {
-                    SymbolIcon(
-                        symbol = MiuixIcons.Symbol.Error1,
+                    MiuixIcon(
+                        imageVector = Icons.Rounded.ErrorOutline,
                         modifier = Modifier.size(170.dp),
                         tint = Color(0xFFE53935),
                         contentDescription = null,

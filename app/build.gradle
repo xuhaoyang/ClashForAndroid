@@ -21,8 +21,8 @@ android {
         applicationId "com.kira.clash"
         minSdk 24
         targetSdk 36
-        versionCode 10013
-        versionName "1.2.0"
+        versionCode 10014
+        versionName "1.2.1"
     }
 
     signingConfigs {
@@ -109,6 +109,7 @@ dependencies {
     implementation "androidx.compose.ui:ui-tooling-preview"
     implementation "androidx.compose.runtime:runtime"
     implementation "androidx.compose.foundation:foundation"
+    implementation "androidx.compose.material:material-icons-extended"
     implementation "androidx.activity:activity-compose:1.13.1"
 
     // Miuix UI

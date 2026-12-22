@@ -17,6 +17,7 @@ import com.github.kr328.clash.core.model.RawProxyPacket
 import com.github.kr328.clash.service.Constants
 import com.github.kr328.clash.utils.ServiceUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,6 +59,10 @@ class ProxiesViewModel : ViewModel() {
     private var profileChangeReceiver: BroadcastReceiver? = null
     private var connectionListener: ((Boolean) -> Unit)? = null
     private val loadMutex = Mutex()
+    @Volatile
+    private var autoStartCoreRequest = 0
+    @Volatile
+    private var handledAutoStartRequest = 0
 
     fun setContext(context: Context) {
         this.context = context.applicationContext
@@ -66,6 +71,8 @@ class ProxiesViewModel : ViewModel() {
     fun loadProxies(forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             loadMutex.withLock {
+                var request = 0
+                var ensureProfileLoaded = false
                 try {
                     isLoading = true
                     if (!forceRefresh) {
@@ -76,26 +83,86 @@ class ProxiesViewModel : ViewModel() {
                         }
                     }
 
-                    android.util.Log.i("ProxiesViewModel", "Querying from service...")
-                    ServiceProvider.service?.let { service ->
-                        val jsonStr = service.queryProxiesJson()
-                        android.util.Log.i("ProxiesViewModel", "queryProxiesJson result: ${jsonStr.take(200)}")
-                        if (jsonStr.isNotEmpty() && jsonStr != "{}") {
-                            val rawPacket = Json.decodeFromString<RawProxyPacket>(jsonStr)
-                            val packet = ProxyPacket.fromRawProxy(rawPacket)
-                            ServiceProvider.cachedProxyPacket = packet
-                            applyPacket(packet)
-                            android.util.Log.i("ProxiesViewModel", "Loaded ${packet.proxies.size} proxies")
-                        } else {
-                            android.util.Log.w("ProxiesViewModel", "queryProxiesJson returned empty or {}")
+                    val service = ServiceProvider.service
+                    if (service == null) {
+                        android.util.Log.w("ProxiesViewModel", "Service is not connected")
+                        return@withLock
+                    }
+
+                    request = autoStartCoreRequest
+                    ensureProfileLoaded = request > handledAutoStartRequest
+                    val active = if (ensureProfileLoaded) {
+                        runCatching { service.profileService.queryActiveProfile() }.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (ensureProfileLoaded && active != null &&
+                        service.currentProcessStatus != ProcessEvent.STARTED
+                    ) {
+                        android.util.Log.i(
+                            "ProxiesViewModel",
+                            "Core stopped with active profile ${active.name}; starting it for the proxy page"
+                        )
+                        runCatching { service.start() }.onFailure { e ->
+                            android.util.Log.e("ProxiesViewModel", "Unable to start core for proxy page", e)
                         }
+                    }
+
+                    android.util.Log.i("ProxiesViewModel", "Querying from service...")
+                    var packet = decodeProxyPacket(service.queryProxiesJson())
+                    var hasProxies = packet?.proxies?.isNotEmpty() == true
+                    val waitForProfile = ensureProfileLoaded && active != null && !hasProxies
+
+                    if (waitForProfile) {
+                        val deadline = android.os.SystemClock.uptimeMillis() + 12_000L
+                        while (android.os.SystemClock.uptimeMillis() < deadline) {
+                            val error = runCatching { service.lastProfileError }.getOrNull()
+                            if (!error.isNullOrBlank()) {
+                                profileError = error
+                                break
+                            }
+                            delay(200)
+                            packet = decodeProxyPacket(service.queryProxiesJson())
+                            if (packet?.proxies?.isNotEmpty() == true) {
+                                hasProxies = true
+                                break
+                            }
+                        }
+                    }
+
+                    if (hasProxies) {
+                        val loaded = packet!!
+                        ServiceProvider.cachedProxyPacket = loaded
+                        profileError = null
+                        applyPacket(loaded)
+                        android.util.Log.i("ProxiesViewModel", "Loaded ${loaded.proxies.size} proxies")
+                    } else if (!waitForProfile && packet != null) {
+                        // No profile-loading attempt in progress. Keep the normal
+                        // behaviour of reflecting an empty/default core config.
+                        applyPacket(packet)
+                    } else {
+                        android.util.Log.w("ProxiesViewModel", "No proxies available after waiting for profile load")
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("ProxiesViewModel", "Failed to load proxies", e)
                 } finally {
+                    if (ensureProfileLoaded) handledAutoStartRequest = request
                     isLoading = false
                 }
             }
+        }
+    }
+
+    private fun decodeProxyPacket(jsonStr: String): ProxyPacket? {
+        if (jsonStr.isEmpty() || jsonStr == "{}") {
+            android.util.Log.w("ProxiesViewModel", "queryProxiesJson returned empty or {}")
+            return null
+        }
+        return try {
+            ProxyPacket.fromRawProxy(Json.decodeFromString<RawProxyPacket>(jsonStr))
+        } catch (e: Exception) {
+            android.util.Log.e("ProxiesViewModel", "Invalid proxy packet from service", e)
+            null
         }
     }
 
@@ -108,6 +175,7 @@ class ProxiesViewModel : ViewModel() {
 
     /** Refresh on tab re-entry so it never stays on a pre-import snapshot. */
     fun refresh() {
+        autoStartCoreRequest += 1
         viewModelScope.launch(Dispatchers.IO) {
             syncLastProfileError()
         }

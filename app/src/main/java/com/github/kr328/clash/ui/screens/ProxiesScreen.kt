@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +64,7 @@ fun ProxiesScreen(
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val scrollBehavior = MiuixScrollBehavior()
+    val listState = rememberLazyListState()
 
     LaunchedEffect(viewModel) {
         viewModel.setContext(context)
@@ -77,6 +79,10 @@ fun ProxiesScreen(
 
     if (selectedTab >= proxyGroups.size && proxyGroups.isNotEmpty()) {
         selectedTab = 0
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (proxyGroups.isNotEmpty()) listState.scrollToItem(0)
     }
 
     val currentGroup = proxyGroups.getOrNull(selectedTab)
@@ -166,6 +172,7 @@ fun ProxiesScreen(
                     modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
                 )
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
