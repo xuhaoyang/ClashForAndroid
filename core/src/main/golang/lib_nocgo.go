@@ -197,7 +197,7 @@ func invokeAction(callback unsafe.Pointer, params []byte) {
 //export startTUN
 func startTUN(callback unsafe.Pointer, fd int, stack, address, dns string) bool {
 	handleStartTun(callback, fd, stack, address, dns)
-	if !isRunning {
+	if !isRunning.Load() {
 		handleStartListener()
 	} else {
 		handleResetConnections()
@@ -214,7 +214,7 @@ func quickSetup(callback unsafe.Pointer, initParams []byte, setupParams []byte) 
 			invokeResult(callback, "init failed")
 			return
 		}
-		isRunning = true
+		isRunning.Store(true)
 		message := handleSetupConfig([]byte(setupParamsString))
 		if message == "" {
 			handleStartListener()
@@ -256,7 +256,7 @@ func sendMessage(message Message) {
 //export stopTun
 func stopTun() {
 	handleStopTun()
-	if isRunning {
+	if isRunning.Load() {
 		handleStopListener()
 	}
 }

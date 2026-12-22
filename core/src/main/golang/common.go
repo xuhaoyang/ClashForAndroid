@@ -27,12 +27,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 )
 
 var (
 	currentConfig *config.Config
 	version       = 0
-	isRunning     = false
+	isRunning     atomic.Bool
 	runLock       sync.Mutex
 	mBatch, _     = batch.New[bool](context.Background(), batch.WithConcurrencyNum[bool](50))
 	debugError    = false
@@ -103,12 +104,13 @@ func sideUpdateExternalProvider(p cp.Provider, bytes []byte) error {
 }
 
 func updateListeners() {
-	log.Infoln("[APP] updateListeners: enter, isRunning=%v", isRunning)
-	if !isRunning {
+	defer recoverPanic("updateListeners")
+	log.Infoln("[APP] updateListeners: enter, isRunning=%v", isRunning.Load())
+	if !isRunning.Load() {
 		log.Infoln("[APP] updateListeners: not running, skipping")
 		return
 	}
-	if currentConfig == nil {
+	if currentConfig == nil || currentConfig.General == nil {
 		log.Warnln("[APP] updateListeners: currentConfig is nil, skipping")
 		return
 	}
@@ -194,8 +196,16 @@ func readFile(path string) ([]byte, error) {
 }
 
 func updateConfig(params *UpdateParams) {
+	defer recoverPanic("updateConfig")
+	if params == nil {
+		return
+	}
 	runLock.Lock()
 	defer runLock.Unlock()
+	if currentConfig == nil || currentConfig.General == nil {
+		log.Warnln("[APP] updateConfig: core is not configured")
+		return
+	}
 	general := currentConfig.General
 	if params.MixedPort != nil {
 		general.MixedPort = *params.MixedPort
@@ -232,7 +242,7 @@ func updateConfig(params *UpdateParams) {
 		general.IPv6 = *params.IPv6
 		resolver.DisableIPv6 = !general.IPv6
 	}
-	if params.ExternalController != nil {
+	if params.ExternalController != nil && currentConfig.Controller != nil {
 		currentConfig.Controller.ExternalController = *params.ExternalController
 		route.ReCreateServer(&route.Config{
 			Addr: currentConfig.Controller.ExternalController,
@@ -241,17 +251,28 @@ func updateConfig(params *UpdateParams) {
 
 	if params.Tun != nil {
 		general.Tun.Enable = params.Tun.Enable
-		general.Tun.AutoRoute = *params.Tun.AutoRoute
-		general.Tun.Device = *params.Tun.Device
-		general.Tun.RouteAddress = *params.Tun.RouteAddress
-		general.Tun.DNSHijack = *params.Tun.DNSHijack
-		general.Tun.Stack = *params.Tun.Stack
+		if params.Tun.AutoRoute != nil {
+			general.Tun.AutoRoute = *params.Tun.AutoRoute
+		}
+		if params.Tun.Device != nil {
+			general.Tun.Device = *params.Tun.Device
+		}
+		if params.Tun.RouteAddress != nil {
+			general.Tun.RouteAddress = *params.Tun.RouteAddress
+		}
+		if params.Tun.DNSHijack != nil {
+			general.Tun.DNSHijack = *params.Tun.DNSHijack
+		}
+		if params.Tun.Stack != nil {
+			general.Tun.Stack = *params.Tun.Stack
+		}
 	}
 
 	updateListeners()
 }
 
 func applyConfig(params *SetupParams) error {
+	defer recoverPanic("applyConfig")
 	runtime.GC()
 	runLock.Lock()
 	defer runLock.Unlock()

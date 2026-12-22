@@ -227,10 +227,14 @@ class TunService : VpnService(), IClashEventObserver {
             fileDescriptor = null
             runCatching { fd?.close() }
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            setVpnRunning(this, false)
             stopSelf()
         }
 
-        return Service.START_NOT_STICKY
+        // Keep the VPN service eligible for restart after a native crash in the
+        // shared :clash process. The persisted tun_running flag plus the restored
+        // ClashService running intent decide whether that restart is legitimate.
+        return Service.START_STICKY
     }
 
     override fun onDestroy() {

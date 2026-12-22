@@ -9,6 +9,8 @@ extern "C" {
 
 void initialize_jni(JavaVM *vm, JNIEnv *env);
 
+bool jni_ready();
+
 JavaVM *global_java_vm();
 
 char *jni_get_string(JNIEnv *env, jstring str);

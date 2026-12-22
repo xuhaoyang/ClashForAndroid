@@ -20,6 +20,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 class Clash(
     context: Context,
@@ -49,7 +50,7 @@ class Clash(
     private val clashDir = clashDir.absolutePath
     private val listener = listener
 
-    private var requestId = 0L
+    private val requestId = AtomicLong(0L)
     private val requestCallbacks = ConcurrentHashMap<String, (String) -> Unit>()
     @Volatile
     private var speedThread: Thread? = null
@@ -77,13 +78,13 @@ class Clash(
     }
 
     private fun generateRequestId(): String {
-        return (++requestId).toString()
+        return requestId.incrementAndGet().toString()
     }
 
-    private fun sendAction(method: String, data: String? = null, callback: ((String) -> Unit)? = null) {
+    private fun sendAction(method: String, data: String? = null, callback: ((String) -> Unit)? = null): String {
         val id = generateRequestId()
         val action = mutableMapOf<String, String>(
-            "id" to id.toString(),
+            "id" to id,
             "method" to method
         )
         if (data != null) {
@@ -102,16 +103,17 @@ class Clash(
         GoBridge.callAsync {
             Core.invokeAction(defaultJson.encodeToString(action))
         }
+        return id
     }
 
     private fun sendActionSync(method: String, data: String? = null, timeout: Long = 15000): String? {
         val lock = Object()
         var result: String? = null
 
-        sendAction(method, data) {
+        val id = sendAction(method, data) {
             result = it
             synchronized(lock) {
-                lock.notify()
+                lock.notifyAll()
             }
         }
 
@@ -124,7 +126,26 @@ class Clash(
             }
         }
 
+        if (result == null) {
+            // Avoid leaking a callback when the core never answers.
+            GoBridge.unregisterCallback(id)
+        }
         return result
+    }
+
+    /**
+     * Returns true when the native thread and Go runtime are still responsive.
+     * Uses a side-effect-free call so the watchdog never steals queued results
+     * from the event pump.
+     */
+    fun isCoreResponsive(timeoutMs: Long = 3000L): Boolean {
+        return try {
+            GoBridge.call(timeoutMs) { Core.getTraffic(true) }
+            GoBridge.lastPollSuccessAgeNanos < 15_000_000_000L
+        } catch (e: Exception) {
+            Log.w("Core responsiveness check failed", e)
+            false
+        }
     }
 
     private fun sendActionChecked(method: String, data: String? = null, timeout: Long = 15000): String {
@@ -345,6 +366,7 @@ class Clash(
         }
 
         if (error == null) {
+            GoBridge.unregisterCallback("_quickSetup")
             throw IOException("Timed out while loading the Clash configuration")
         }
         if (error != null && error!!.isNotEmpty()) {

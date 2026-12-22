@@ -55,8 +55,8 @@ func handleInitClash(paramsString string) bool {
 func handleStartListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
-	log.Infoln("[APP] handleStartListener: enter, isRunning=%v", isRunning)
-	isRunning = true
+	log.Infoln("[APP] handleStartListener: enter, isRunning=%v", isRunning.Load())
+	isRunning.Store(true)
 	log.Infoln("[APP] handleStartListener: calling updateListeners")
 	updateListeners()
 	resolver.ResetConnection()
@@ -67,7 +67,7 @@ func handleStartListener() bool {
 func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
-	isRunning = false
+	isRunning.Store(false)
 	listener.StopListener()
 	resolver.ResetConnection()
 	return true
@@ -86,15 +86,16 @@ func handleForceGC() {
 }
 
 func handleShutdown() bool {
+	defer recoverPanic("handleShutdown")
 	if !isInit {
-		isRunning = false
+		isRunning.Store(false)
 		return true
 	}
 	stopListeners()
 	executor.Shutdown()
 	handleForceGC()
 	isInit = false
-	isRunning = false
+	isRunning.Store(false)
 	return true
 }
 
@@ -194,7 +195,7 @@ func handleGetProxies() ProxiesData {
 
 func handleChangeProxy(data string, fn func(string string)) {
 	runLock.Lock()
-	go func() {
+	safeGo("changeProxy", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		defer runLock.Unlock()
@@ -242,7 +243,7 @@ func handleChangeProxy(data string, fn func(string string)) {
 
 		fn("")
 		return
-	}()
+	})
 }
 
 func handleGetTraffic(onlyStatisticsProxy bool) string {
@@ -305,6 +306,7 @@ func handleResetTraffic() {
 
 func handleAsyncTestDelay(paramsString string, fn func(string)) {
 	mBatch.Go(paramsString, func() (bool, error) {
+		defer recoverPanic("asyncTestDelay")
 		var params = &TestDelayParams{}
 		err := json.Unmarshal([]byte(paramsString), params)
 		if err != nil {
@@ -493,7 +495,7 @@ func handleGetExternalProvider(externalProviderName string) string {
 }
 
 func handleUpdateGeoData(geoType string, geoName string, fn func(value string)) {
-	go func() {
+	safeGo("updateGeoData", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		switch geoType {
@@ -523,11 +525,11 @@ func handleUpdateGeoData(geoType string, geoName string, fn func(value string)) 
 			}
 		}
 		fn("")
-	}()
+	})
 }
 
 func handleUpdateExternalProvider(providerName string, fn func(value string)) {
-	go func() {
+	safeGo("updateExternalProvider", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		externalProvider, exist := externalProviders[providerName]
@@ -541,11 +543,11 @@ func handleUpdateExternalProvider(providerName string, fn func(value string)) {
 			return
 		}
 		fn("")
-	}()
+	})
 }
 
 func handleSideLoadExternalProvider(providerName string, data []byte, fn func(value string)) {
-	go func() {
+	safeGo("sideLoadExternalProvider", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		runLock.Lock()
@@ -561,7 +563,7 @@ func handleSideLoadExternalProvider(providerName string, data []byte, fn func(va
 			return
 		}
 		fn("")
-	}()
+	})
 }
 
 func handleSuspend(suspended bool) bool {
@@ -579,7 +581,7 @@ func handleStartLog() {
 		logSubscriber = nil
 	}
 	logSubscriber = log.Subscribe()
-	go func() {
+	safeGo("logSubscriber", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		for logData := range logSubscriber {
@@ -592,7 +594,7 @@ func handleStartLog() {
 			}
 			sendMessage(*message)
 		}
-	}()
+	})
 }
 
 func handleStopLog() {
@@ -603,7 +605,7 @@ func handleStopLog() {
 }
 
 func handleGetCountryCode(ip string, fn func(value string)) {
-	go func() {
+	safeGo("getCountryCode", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		runLock.Lock()
@@ -614,11 +616,11 @@ func handleGetCountryCode(ip string, fn func(value string)) {
 			return
 		}
 		fn(codes[0])
-	}()
+	})
 }
 
 func handleGetMemory(fn func(value string)) {
-	go func() {
+	safeGo("getMemory", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		if statistic.DefaultManager == nil {
@@ -632,7 +634,7 @@ func handleGetMemory(fn func(value string)) {
 			}
 		}()
 		fn(strconv.FormatUint(statistic.DefaultManager.Memory(), 10))
-	}()
+	})
 }
 
 func handleGetConfig(path string) (*config.RawConfig, error) {
@@ -662,7 +664,7 @@ func handleUpdateConfig(bytes []byte) string {
 }
 
 func handleDelFile(path string, result ActionResult) {
-	go func() {
+	safeGo("deleteFile", func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		fileInfo, err := os.Stat(path)
@@ -687,7 +689,7 @@ func handleDelFile(path string, result ActionResult) {
 			}
 		}
 		result.success("")
-	}()
+	})
 }
 
 func handleSetupConfig(bytes []byte) string {
@@ -710,6 +712,7 @@ func handleSetupConfig(bytes []byte) string {
 
 func init() {
 	adapter.UrlTestHook = func(url string, name string, delay uint16) {
+		defer recoverPanic("UrlTestHook")
 		delayData := &Delay{
 			Url:  url,
 			Name: name,
@@ -725,12 +728,14 @@ func init() {
 		})
 	}
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
+		defer recoverPanic("DefaultRequestNotify")
 		sendMessage(Message{
 			Type: RequestMessage,
 			Data: c,
 		})
 	}
 	executor.DefaultProviderLoadedHook = func(providerName string) {
+		defer recoverPanic("DefaultProviderLoadedHook")
 		sendMessage(Message{
 			Type: LoadedMessage,
 			Data: providerName,

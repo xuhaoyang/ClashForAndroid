@@ -59,12 +59,16 @@ class ClashProcess(
 
         try {
             clash.shutdown()
-            GoBridge.call {
+        } catch (e: Throwable) {
+            Log.w("Shutdown clash failed", e)
+        }
+        try {
+            GoBridge.call(timeoutMs = 3000L) {
                 Core.stopTun()
                 Core.forceGC()
             }
-        } catch (e: Exception) {
-            Log.w("Stop clash failed", e)
+        } catch (e: Throwable) {
+            Log.w("Stop tun / force GC failed", e)
         }
 
         isRunning = false

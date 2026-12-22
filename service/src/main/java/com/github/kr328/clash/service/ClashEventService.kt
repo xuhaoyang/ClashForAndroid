@@ -34,7 +34,14 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
     private fun submitIfAlive(block: () -> Unit) {
         if (shutdown) return
         try {
-            handler.submit(block)
+            handler.submit {
+                try {
+                    block()
+                } catch (e: Throwable) {
+                    // An observer dying must not tear down the :clash process.
+                    com.github.kr328.clash.core.utils.Log.e("Event dispatch failed", e)
+                }
+            }
         } catch (e: RejectedExecutionException) {
             // Executor was shut down between the check and submit; safe to ignore
         } catch (e: IllegalStateException) {
@@ -42,11 +49,13 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
         }
     }
 
+    private fun snapshotObservers(): List<EventObserverRecord> = observers.values.toList()
+
     fun performProcessEvent(event: ProcessEvent) {
         submitIfAlive {
             currentProcessEvent = event
 
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 it.observer.onProcessEvent(event)
             }
         }
@@ -54,7 +63,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun performLogEvent(event: LogEvent) {
         submitIfAlive {
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 if (it.acquiredEvent.contains(Event.EVENT_LOG))
                     it.observer.onLogEvent(event)
             }
@@ -63,7 +72,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun performSpeedEvent(event: SpeedEvent) {
         submitIfAlive {
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 if (it.acquiredEvent.contains(Event.EVENT_SPEED))
                     it.observer.onSpeedEvent(event)
             }
@@ -72,7 +81,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun performBandwidthEvent(event: BandwidthEvent) {
         submitIfAlive {
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 if ( it.acquiredEvent.contains(Event.EVENT_BANDWIDTH) )
                     it.observer.onBandwidthEvent(event)
             }
@@ -81,7 +90,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun performErrorEvent(event: ErrorEvent) {
         submitIfAlive {
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 it.observer.onErrorEvent(event)
             }
         }
@@ -89,7 +98,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun performProfileChangedEvent(event: ProfileChangedEvent) {
         submitIfAlive {
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 it.observer.onProfileChanged(event)
             }
         }
@@ -98,7 +107,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
     fun performProfileReloadEvent(event: ProfileReloadEvent) {
         submitIfAlive {
             lastProfileReloadEvent = event
-            observers.values.forEach {
+            snapshotObservers().forEach {
                 it.observer.onProfileReloaded(event)
             }
         }
@@ -146,7 +155,7 @@ class ClashEventService(private val master: Master) : IClashEventService.Stub() 
 
     fun recastEventRequirement() {
         submitIfAlive {
-            val req = observers.values.flatMap {
+            val req = snapshotObservers().flatMap {
                 it.acquiredEvent
             }.toSet()
             val rel = EVENT_SET - req

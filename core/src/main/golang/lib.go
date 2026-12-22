@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -36,11 +37,19 @@ type TunHandler struct {
 	limit *semaphore.Weighted
 }
 
+const tunHookAcquireTimeout = 3 * time.Second
+
 func (th *TunHandler) start(fd int, stack, address, dns string) {
+	defer recoverPanic("TunHandler.start")
 	runLock.Lock()
 	defer runLock.Unlock()
 	log.Infoln("[TUN] TunHandler.start: fd=%d, stack=%s, address=%s, dns=%s", fd, stack, address, dns)
-	_ = th.limit.Acquire(context.TODO(), 4)
+	ctx, cancel := context.WithTimeout(context.Background(), tunHookAcquireTimeout)
+	defer cancel()
+	if err := th.limit.Acquire(ctx, 4); err != nil {
+		log.Errorln("[TUN] TunHandler.start: acquire hook slot failed: %v", err)
+		return
+	}
 	defer th.limit.Release(4)
 	log.Infoln("[TUN] TunHandler.start: calling initHook")
 	th.initHook()
@@ -57,7 +66,13 @@ func (th *TunHandler) start(fd int, stack, address, dns string) {
 }
 
 func (th *TunHandler) close() {
-	_ = th.limit.Acquire(context.TODO(), 4)
+	defer recoverPanic("TunHandler.close")
+	ctx, cancel := context.WithTimeout(context.Background(), tunHookAcquireTimeout)
+	defer cancel()
+	if err := th.limit.Acquire(ctx, 4); err != nil {
+		log.Warnln("[TUN] TunHandler.close: acquire hook slot failed: %v", err)
+		return
+	}
 	defer th.limit.Release(4)
 	th.clear()
 }
@@ -75,7 +90,12 @@ func (th *TunHandler) clear() {
 }
 
 func (th *TunHandler) handleProtect(fd int) {
-	_ = th.limit.Acquire(context.Background(), 1)
+	defer recoverPanic("TunHandler.handleProtect")
+	ctx, cancel := context.WithTimeout(context.Background(), tunHookAcquireTimeout)
+	defer cancel()
+	if err := th.limit.Acquire(ctx, 1); err != nil {
+		return
+	}
 	defer th.limit.Release(1)
 
 	if th.listener == nil {
@@ -86,7 +106,12 @@ func (th *TunHandler) handleProtect(fd int) {
 }
 
 func (th *TunHandler) handleResolveProcess(source, target net.Addr) string {
-	_ = th.limit.Acquire(context.Background(), 1)
+	defer recoverPanic("TunHandler.handleResolveProcess")
+	ctx, cancel := context.WithTimeout(context.Background(), tunHookAcquireTimeout)
+	defer cancel()
+	if err := th.limit.Acquire(ctx, 1); err != nil {
+		return ""
+	}
 	defer th.limit.Release(1)
 
 	if th.listener == nil {
@@ -108,14 +133,20 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) string {
 
 func (th *TunHandler) initHook() {
 	dialer.DefaultSocketHook = func(network, address string, conn syscall.RawConn) error {
+		defer recoverPanic("DefaultSocketHook")
 		if platform.ShouldBlockConnection() {
 			return errBlocked
 		}
 		return conn.Control(func(fd uintptr) {
+			defer recoverPanic("DefaultSocketHook.control")
 			tunHandler.handleProtect(int(fd))
 		})
 	}
 	process.DefaultPackageNameResolver = func(metadata *constant.Metadata) (string, error) {
+		defer recoverPanic("DefaultPackageNameResolver")
+		if metadata == nil {
+			return "", process.ErrInvalidNetwork
+		}
 		src, dst := metadata.RawSrcAddr, metadata.RawDstAddr
 		if src == nil || dst == nil {
 			return "", process.ErrInvalidNetwork
@@ -157,16 +188,17 @@ func handleStartTun(callback unsafe.Pointer, fd int, stack, address, dns string)
 }
 
 func handleUpdateDns(value string) {
-	go func() {
+	safeGo("updateDns", func() {
 		log.Infoln("[DNS] updateDns %s", value)
 		dns.UpdateSystemDNS(strings.Split(value, ","))
 		dns.FlushCacheWithDefaultResolver()
-	}()
+	})
 }
 
 func (result ActionResult) send() {
 	data, err := result.Json()
 	if err != nil {
+		invokeResult(result.Id, `{"code":-1,"data":"marshal action result failed"}`)
 		return
 	}
 	invokeResult(result.Id, string(data))
@@ -211,20 +243,21 @@ func invokeAction(callback unsafe.Pointer, paramsChar unsafe.Pointer) {
 		Method:   action.Method,
 		callback: callback,
 	}
-	go func(a *Action, r ActionResult) {
-		handleAction(a, r)
-	}(action, result)
+	safeGo("action:"+string(action.Method), func() {
+		handleAction(action, result)
+	})
 }
 
 //export startTUN
 func startTUN(callback unsafe.Pointer, fd C.int, stackChar, addressChar, dnsChar unsafe.Pointer) bool {
-	handleStartTun(callback, int(fd), takeCString(stackChar), takeCString(addressChar), takeCString(dnsChar))
-	if !isRunning {
-		handleStartListener()
-	} else {
-		handleResetConnections()
-	}
-	return true
+	return guardCall("startTUN", func() {
+		handleStartTun(callback, int(fd), takeCString(stackChar), takeCString(addressChar), takeCString(dnsChar))
+		if !isRunning.Load() {
+			handleStartListener()
+		} else {
+			handleResetConnections()
+		}
+	})
 }
 
 //export quickSetup
@@ -232,49 +265,70 @@ func quickSetup(callback unsafe.Pointer, initParamsChar, setupParamsChar unsafe.
 	initParamsString := takeCString(initParamsChar)
 	setupParamsString := takeCString(setupParamsChar)
 	log.Infoln("[APP] quickSetup: called, initParams=%s, setupParams=%s", initParamsString, setupParamsString)
-	go func() {
+	safeGo("quickSetup", func() {
 		log.Infoln("[APP] quickSetup: calling handleInitClash")
-		if !handleInitClash(initParamsString) {
-			log.Errorln("[APP] quickSetup: init failed")
-			invokeResult("_quickSetup", "init failed")
+		message := "init failed"
+		if !guardCall("quickSetup.init", func() {
+			if handleInitClash(initParamsString) {
+				message = ""
+			}
+		}) {
+			message = "internal panic during init"
+		}
+		if message != "" {
+			log.Errorln("[APP] quickSetup: init failed: %s", message)
+			invokeResult("_quickSetup", message)
 			return
 		}
 		log.Infoln("[APP] quickSetup: init success, setting isRunning=true")
-		isRunning = true
+		isRunning.Store(true)
 		log.Infoln("[APP] quickSetup: calling handleSetupConfig")
-		message := handleSetupConfig([]byte(setupParamsString))
+		if !guardCall("quickSetup.setup", func() {
+			message = handleSetupConfig([]byte(setupParamsString))
+		}) {
+			message = "internal panic during config setup"
+		}
 		log.Infoln("[APP] quickSetup: setup result message=%s", message)
 		if message == "" {
 			log.Infoln("[APP] quickSetup: setup success, calling handleStartListener")
-			handleStartListener()
+			guardCall("quickSetup.listener", handleStartListener)
 		} else {
 			log.Errorln("[APP] quickSetup: setup failed: %s", message)
 		}
 		invokeResult("_quickSetup", message)
-	}()
+	})
 }
 
 //export setEventListener
 func setEventListener(listener unsafe.Pointer) {
-	if eventListener != nil {
-		releaseObject(eventListener)
-	}
-	eventListener = listener
+	guardCall("setEventListener", func() {
+		if eventListener != nil {
+			releaseObject(eventListener)
+		}
+		eventListener = listener
+	})
 }
 
 //export getTotalTraffic
 func getTotalTraffic(onlyStatisticsProxy bool) unsafe.Pointer {
-	dataStr := handleGetTotalTraffic(onlyStatisticsProxy)
+	var dataStr string
+	guardCall("getTotalTraffic", func() {
+		dataStr = handleGetTotalTraffic(onlyStatisticsProxy)
+	})
 	return allocateString(dataStr)
 }
 
 //export getTraffic
 func getTraffic(onlyStatisticsProxy bool) unsafe.Pointer {
-	dataStr := handleGetTraffic(onlyStatisticsProxy)
+	var dataStr string
+	guardCall("getTraffic", func() {
+		dataStr = handleGetTraffic(onlyStatisticsProxy)
+	})
 	return allocateString(dataStr)
 }
 
 func sendMessage(message Message) {
+	defer func() { _ = recover() }()
 	data, err := json.Marshal(message)
 	if err != nil {
 		return
@@ -284,29 +338,38 @@ func sendMessage(message Message) {
 
 //export stopTun
 func stopTun() {
-	handleStopTun()
-	if isRunning {
-		handleStopListener()
-	}
+	guardCall("stopTun", func() {
+		handleStopTun()
+		if isRunning.Load() {
+			handleStopListener()
+		}
+	})
 }
 
 //export suspend
 func suspend(suspended bool) {
-	handleSuspend(suspended)
+	guardCall("suspend", func() {
+		handleSuspend(suspended)
+	})
 }
 
 //export forceGC
 func forceGC() {
-	handleForceGC()
+	guardCall("forceGC", handleForceGC)
 }
 
 //export updateDns
 func updateDns(s unsafe.Pointer) {
-	handleUpdateDns(takeCString(s))
+	guardCall("updateDns", func() {
+		handleUpdateDns(takeCString(s))
+	})
 }
 
 //export pollResults
 func pollResults() unsafe.Pointer {
-	dataStr := getPendingResults()
+	var dataStr string
+	guardCall("pollResults", func() {
+		dataStr = getPendingResults()
+	})
 	return allocateString(dataStr)
 }

@@ -15,11 +15,21 @@ import com.github.kr328.clash.core.utils.Log
 import com.github.kr328.clash.core.utils.HostsParser
 import java.io.File
 import java.io.IOException
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     ClashProfileService.Master, ClashEventPuller.Master {
+    companion object {
+        private const val STATE_PREFS = "clash_service_state"
+        private const val KEY_RUNNING_INTENT = "running"
+        private const val WATCHDOG_INTERVAL_MS = 3000L
+        private const val WATCHDOG_MAX_FAILURES = 5
+        private const val MAX_SOFT_RESTART_ATTEMPTS = 3
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
 
     private val eventService = ClashEventService(this)
@@ -33,6 +43,36 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private var userRequestedStop = false
     @Volatile
     private var lastProfileError: String? = null
+
+    private val watchdogHandler = Handler(Looper.getMainLooper())
+    private var watchdogFailures = 0
+    private var softRestartStreak = 0
+    private var lastSoftRestartAtNanos = 0L
+
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            try {
+                val core = clash
+                if (core != null && isRunningIntent &&
+                    core.process.getProcessStatus() == ProcessEvent.STARTED
+                ) {
+                    if (core.isCoreResponsive()) {
+                        watchdogFailures = 0
+                    } else {
+                        watchdogFailures++
+                        Log.w("Core watchdog: unresponsive ($watchdogFailures/$WATCHDOG_MAX_FAILURES)")
+                        if (watchdogFailures >= WATCHDOG_MAX_FAILURES) {
+                            restartCoreProcess()
+                            return
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                Log.w("Core watchdog error", e)
+            }
+            watchdogHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
 
     private val clashService = object : IClashService.Stub() {
         override fun stopTunDevice() {
@@ -106,6 +146,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
         override fun start() {
             userRequestedStop = false
+            isRunningIntent = true
+            watchdogFailures = 0
             try {
                 clash?.process?.start()
             } catch (e: Exception) {
@@ -119,6 +161,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
         override fun stop() {
             userRequestedStop = true
+            isRunningIntent = false
             clash?.process?.stop()
         }
 
@@ -238,10 +281,66 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         }
     }
 
+    /**
+     * Persists the user's intent to keep the core running. The :clash process
+     * is single-process for both ClashService and the native core, so a native
+     * crash wipes all in-memory flags; this preference is what allows START_STICKY
+     * to distinguish a crash from an intentional stop.
+     */
+    private var isRunningIntent: Boolean
+        get() = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RUNNING_INTENT, false)
+        set(value) {
+            getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_RUNNING_INTENT, value)
+                .apply()
+        }
+
+    private fun submitGuarded(block: () -> Unit) {
+        executor.submit {
+            try {
+                block()
+            } catch (e: Throwable) {
+                Log.e("Uncaught exception in core executor", e)
+            }
+        }
+    }
+
+    private fun installCrashHandler() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val dir = File(filesDir, "clash")
+                dir.mkdirs()
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                File(dir, "crash-jvm.log").appendText(
+                    "\n===== ${System.currentTimeMillis()} on ${thread.name} =====\n$sw\n"
+                )
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    private fun restartCoreProcess() {
+        Log.e("Core watchdog: restarting :clash process to recover")
+        runCatching {
+            val dir = File(filesDir, "clash")
+            dir.mkdirs()
+            File(dir, "core_watchdog.log").appendText(
+                "${System.currentTimeMillis()} core unresponsive, restarting :clash process\n"
+            )
+        }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
     override fun onCreate() {
         super.onCreate()
 
         Log.i("ClashService.onCreate: enter")
+        installCrashHandler()
 
         profileService = ClashProfileService(this, this)
         ensureBundledGeoData()
@@ -277,6 +376,16 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             addAction(Intent.ACTION_SCREEN_OFF)
         })
 
+        // START_STICKY restarts us with a null intent after a native crash.
+        // Restore the foreground notification and core from the persisted intent.
+        if (isRunningIntent) {
+            Log.i("ClashService.onCreate: restoring core after unexpected termination")
+            userRequestedStop = false
+            notification.show()
+            clash?.process?.start()
+        }
+
+        watchdogHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
         Log.i("ClashService.onCreate: completed")
     }
 
@@ -317,19 +426,33 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             Constants.ACTION_STOP -> {
                 Log.i("ClashService.onStartCommand: stop requested")
                 userRequestedStop = true
+                isRunningIntent = false
                 clash?.process?.stop()
                 notification.cancel()
                 stopSelf()
             }
-            Constants.ACTION_START, null -> {
+            Constants.ACTION_START -> {
                 Log.i("ClashService.onStartCommand: start requested")
                 userRequestedStop = false
+                isRunningIntent = true
+                watchdogFailures = 0
                 notification.show()
                 clash?.process?.start()
             }
+            null -> {
+                // Delivered by the system when restarting a START_STICKY service
+                // after a crash. Only restore if the user did not stop the core.
+                if (isRunningIntent) {
+                    Log.i("ClashService.onStartCommand: restoring after crash")
+                    userRequestedStop = false
+                    watchdogFailures = 0
+                    notification.show()
+                    clash?.process?.start()
+                }
+            }
         }
 
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -347,6 +470,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
         clash?.process?.stop()
 
+        watchdogHandler.removeCallbacks(watchdogRunnable)
         executor.shutdown()
         eventService.shutdown()
 
@@ -366,6 +490,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         when (event!!) {
             ProcessEvent.STARTED -> {
                 Log.i("ClashService.onProcessEvent: STARTED, calling reloadProfile")
+                watchdogFailures = 0
+                notification.show()
                 reloadProfileInternal()
 
                 eventService.recastEventRequirement()
@@ -379,8 +505,19 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                     Log.i("ClashService.onProcessEvent: STOPPED by user")
                     notification.cancel()
                     stopSelf()
-                } else {
-                    Log.i("ClashService.onProcessEvent: STOPPED unexpectedly, keeping service alive for recovery")
+                } else if (isRunningIntent) {
+                    Log.i("ClashService.onProcessEvent: STOPPED unexpectedly, recovering")
+                    val now = System.nanoTime()
+                    if (now - lastSoftRestartAtNanos > 30_000_000_000L) {
+                        softRestartStreak = 0
+                    }
+                    lastSoftRestartAtNanos = now
+                    if (softRestartStreak < MAX_SOFT_RESTART_ATTEMPTS) {
+                        softRestartStreak++
+                        submitGuarded { clash?.process?.start() }
+                    } else {
+                        restartCoreProcess()
+                    }
                 }
             }
         }
@@ -389,12 +526,12 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     }
 
     private fun reloadProfileInternal() {
-        executor.submit {
+        submitGuarded {
             Log.i("ClashService.reloadProfile: enter")
             lastProfileError = null
             if (clash?.process?.getProcessStatus() != ProcessEvent.STARTED) {
                 Log.i("ClashService.reloadProfile: core is stopped; the active profile will load after start()")
-                return@submit
+                return@submitGuarded
             }
             val active = profileService.queryActiveProfile()
             val hosts = HostsParser.parse(settingService.customHosts).hosts
@@ -419,7 +556,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                     Log.e("ClashService.reloadProfile: default init failed", e)
                     notifyProfileLoadFailure("Initialization failed: ${e.message}")
                 }
-                return@submit
+                return@submitGuarded
             }
 
             Log.i("ClashService.reloadProfile: loading profile ${active.file}")

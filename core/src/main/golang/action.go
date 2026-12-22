@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"runtime"
 	"unsafe"
 )
 
@@ -41,12 +40,15 @@ func (result ActionResult) error(data interface{}) {
 func handleAction(action *Action, result ActionResult) {
 	defer func() {
 		if r := recover(); r != nil {
-			buf := make([]byte, 4096)
-			n := runtime.Stack(buf, false)
-			logError("panic in handleAction(%s): %v\n%s", action.Method, r, buf[:n])
+			reportPanic("handleAction:"+string(action.Method), r)
 			result.error(fmt.Sprintf("internal panic: %v", r))
 		}
 	}()
+	if action == nil {
+		result.error("empty action")
+		return
+	}
+	touchActivity()
 	switch action.Method {
 	case initClashMethod:
 		paramsString := action.Data.(string)
@@ -113,12 +115,12 @@ func handleAction(action *Action, result ActionResult) {
 	case getConfigMethod:
 		if action.Data == nil {
 			configResult := map[string]interface{}{
-				"mode":        "direct",
-				"port":        0,
-				"socks-port":  0,
-				"mixed-port":  0,
-				"allow-lan":   false,
-				"ipv6":        false,
+				"mode":       "direct",
+				"port":       0,
+				"socks-port": 0,
+				"mixed-port": 0,
+				"allow-lan":  false,
+				"ipv6":       false,
 			}
 			if currentConfig != nil && currentConfig.General != nil {
 				configResult["mode"] = currentConfig.General.Mode.String()
