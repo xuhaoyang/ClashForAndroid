@@ -121,6 +121,9 @@ class TunService : VpnService(), IClashEventObserver {
     override fun onCreate() {
         super.onCreate()
         Log.i("TunService.onCreate: enter")
+        // A previous process may have died without onDestroy; clear the stale
+        // marker until the TUN is really handed over to the core again.
+        setVpnRunning(this, false)
 
         startForegroundCompat(createNotification())
 
@@ -163,7 +166,6 @@ class TunService : VpnService(), IClashEventObserver {
 
         val fd = builder.establish() ?: return false
         fileDescriptor = fd
-        setVpnRunning(this, true)
         Log.i("TunService.establishVpn: VPN established")
         return true
     }
@@ -176,8 +178,10 @@ class TunService : VpnService(), IClashEventObserver {
         try {
             service.startTunDevice(fd, VPN_MTU)
             isTunStarted = true
+            setVpnRunning(this, true)
             Log.i("TunService.startTunIfNeeded: TUN started")
         } catch (e: Exception) {
+            setVpnRunning(this, false)
             Log.e("TunService.startTunIfNeeded: startTunDevice failed", e)
         }
     }
@@ -270,6 +274,7 @@ class TunService : VpnService(), IClashEventObserver {
         when (event) {
             ProcessEvent.STOPPED -> {
                 isTunStarted = false
+                setVpnRunning(this, false)
                 if (stopRequested) {
                     stopSelf()
                     return

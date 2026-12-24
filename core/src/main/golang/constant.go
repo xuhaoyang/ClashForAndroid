@@ -115,6 +115,7 @@ const (
 	crashMethod                    Method = "crash"
 	setupConfigMethod              Method = "setupConfig"
 	getConfigMethod                Method = "getConfig"
+	getModeProxiesMethod           Method = "getModeProxies"
 	deleteFile                     Method = "deleteFile"
 )
 

@@ -43,6 +43,8 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
     private var userRequestedStop = false
     @Volatile
     private var lastProfileError: String? = null
+    @Volatile
+    private var tunActive = false
 
     private val watchdogHandler = Handler(Looper.getMainLooper())
     private var watchdogFailures = 0
@@ -76,6 +78,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
     private val clashService = object : IClashService.Stub() {
         override fun stopTunDevice() {
+            tunActive = false
             clash?.stopTunDevice()
         }
 
@@ -127,6 +130,15 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             }
         }
 
+        override fun queryModeProxies(): String {
+            return try {
+                clash?.queryModeProxies() ?: "{}"
+            } catch (e: Exception) {
+                Log.w("Query mode proxies failure", e)
+                "{}"
+            }
+        }
+
         override fun startUrlTest(proxies: Array<out String>?, callback: IUrlTestCallback?) {
             require(proxies != null && callback != null)
 
@@ -162,6 +174,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
         override fun stop() {
             userRequestedStop = true
             isRunningIntent = false
+            tunActive = false
             clash?.process?.stop()
         }
 
@@ -206,6 +219,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                     error("Clash core is not initialized")
                 }
                 core.startTunDevice(rawFd, mtu)
+                tunActive = true
                 notification.setVpn(true)
                 notification.show()
             } catch (e: Exception) {
@@ -231,6 +245,10 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
         override fun getCurrentProcessStatus(): ProcessEvent {
             return clash?.process?.getProcessStatus() ?: ProcessEvent.STOPPED
+        }
+
+        override fun isTunActive(): Boolean {
+            return tunActive
         }
     }
 
@@ -296,6 +314,22 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 .putBoolean(KEY_RUNNING_INTENT, value)
                 .apply()
         }
+
+    /**
+     * In VPN mode the core must not be restored unless the VPN interface is
+     * actually established. Otherwise a stale running intent after a crash
+     * leaves the core running with no TUN, while the UI would report "running".
+     */
+    private fun canAutoRestoreCore(): Boolean {
+        val vpnMode = getSharedPreferences("application", Context.MODE_PRIVATE)
+            .getString("key_proxy_mode", "vpn") != "proxy_only"
+        if (vpnMode && !TunService.isVpnRunning(this)) {
+            Log.w("ClashService: VPN mode without an active VPN interface, skipping core restore")
+            isRunningIntent = false
+            return false
+        }
+        return true
+    }
 
     private fun submitGuarded(block: () -> Unit) {
         executor.submit {
@@ -378,7 +412,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
 
         // START_STICKY restarts us with a null intent after a native crash.
         // Restore the foreground notification and core from the persisted intent.
-        if (isRunningIntent) {
+        if (isRunningIntent && canAutoRestoreCore()) {
             Log.i("ClashService.onCreate: restoring core after unexpected termination")
             userRequestedStop = false
             notification.show()
@@ -427,6 +461,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                 Log.i("ClashService.onStartCommand: stop requested")
                 userRequestedStop = true
                 isRunningIntent = false
+                tunActive = false
                 clash?.process?.stop()
                 notification.cancel()
                 stopSelf()
@@ -442,7 +477,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             null -> {
                 // Delivered by the system when restarting a START_STICKY service
                 // after a crash. Only restore if the user did not stop the core.
-                if (isRunningIntent) {
+                if (isRunningIntent && canAutoRestoreCore()) {
                     Log.i("ClashService.onStartCommand: restoring after crash")
                     userRequestedStop = false
                     watchdogFailures = 0
@@ -468,6 +503,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
             notification.cancel()
         } catch (_: Exception) {}
 
+        tunActive = false
         clash?.process?.stop()
 
         watchdogHandler.removeCallbacks(watchdogRunnable)
@@ -505,7 +541,7 @@ class ClashService : Service(), IClashEventObserver, ClashEventService.Master,
                     Log.i("ClashService.onProcessEvent: STOPPED by user")
                     notification.cancel()
                     stopSelf()
-                } else if (isRunningIntent) {
+                } else if (isRunningIntent && canAutoRestoreCore()) {
                     Log.i("ClashService.onProcessEvent: STOPPED unexpectedly, recovering")
                     val now = System.nanoTime()
                     if (now - lastSoftRestartAtNanos > 30_000_000_000L) {

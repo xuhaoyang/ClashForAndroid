@@ -251,4 +251,9 @@
 
     <string name="clash_start_service_starting">正在启动 Clash Ultra…</string>
     <string name="clash_start_service_vpn_permission_hint">点击以允许 VPN 权限并启动</string>
+
+    <string name="mode_proxy_group">代理组</string>
+    <string name="mode_proxy_current">当前代理</string>
+    <string name="mode_proxy_select_title">选择代理</string>
+    <string name="mode_proxy_direct_hint">直连模式不使用代理</string>
 </resources>

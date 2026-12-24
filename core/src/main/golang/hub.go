@@ -193,6 +193,93 @@ func handleGetProxies() ProxiesData {
 	}
 }
 
+// ModeProxies describes the proxy group and selection actually used by the
+// current tunnel mode. Direct mode has no group and no proxy selection.
+type ModeProxies struct {
+	Mode       string   `json:"mode"`
+	Group      string   `json:"group"`
+	Proxy      string   `json:"proxy"`
+	Selectable bool     `json:"selectable"`
+	Options    []string `json:"options"`
+}
+
+func isSelectableGroup(name string, proxies map[string]constant.Proxy) bool {
+	p, ok := proxies[name]
+	if !ok || p == nil {
+		return false
+	}
+	ap, ok := p.(*adapter.Proxy)
+	if !ok {
+		return false
+	}
+	_, ok = ap.ProxyAdapter.(outboundgroup.SelectAble)
+	return ok
+}
+
+func handleGetModeProxies() ModeProxies {
+	runLock.Lock()
+	defer runLock.Unlock()
+	defer recoverPanic("handleGetModeProxies")
+
+	result := ModeProxies{
+		Mode:    tunnel.Mode().String(),
+		Options: []string{},
+	}
+	mode := tunnel.Mode()
+	if mode == tunnel.Direct {
+		return result
+	}
+
+	proxies := tunnel.AllProxies()
+	group := ""
+	if mode == tunnel.Global {
+		if isSelectableGroup("GLOBAL", proxies) {
+			group = "GLOBAL"
+		}
+	} else {
+		// Rule mode: report the group that the active rules actually route to,
+		// starting with the MATCH rule. DIRECT rules remain direct as configured.
+		rules := tunnel.Rules()
+		for _, r := range rules {
+			if r.RuleType() == constant.MATCH && isSelectableGroup(r.Adapter(), proxies) {
+				group = r.Adapter()
+				break
+			}
+		}
+		if group == "" {
+			for _, r := range rules {
+				target := r.Adapter()
+				switch target {
+				case "DIRECT", "REJECT", "REJECT-DROP", "PASS":
+					continue
+				}
+				if isSelectableGroup(target, proxies) {
+					group = target
+					break
+				}
+			}
+		}
+	}
+	if mode == tunnel.Global && group == "" && isSelectableGroup("GLOBAL", proxies) {
+		group = "GLOBAL"
+	}
+	if group == "" {
+		return result
+	}
+
+	result.Group = group
+	result.Selectable = true
+	if ap, ok := proxies[group].(*adapter.Proxy); ok {
+		if n, ok := ap.ProxyAdapter.(interface{ Now() string }); ok {
+			result.Proxy = n.Now()
+		}
+		if g, ok := ap.ProxyAdapter.(interface{ Groups() []string }); ok {
+			result.Options = g.Groups()
+		}
+	}
+	return result
+}
+
 func handleChangeProxy(data string, fn func(string string)) {
 	runLock.Lock()
 	safeGo("changeProxy", func() {

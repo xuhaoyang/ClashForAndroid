@@ -253,4 +253,9 @@
 
     <string name="clash_start_service_starting">Starting Clash Ultra…</string>
     <string name="clash_start_service_vpn_permission_hint">Tap to allow VPN access and start</string>
+
+    <string name="mode_proxy_group">Proxy group</string>
+    <string name="mode_proxy_current">Proxy</string>
+    <string name="mode_proxy_select_title">Select proxy</string>
+    <string name="mode_proxy_direct_hint">Direct mode: no proxy is used</string>
 </resources>

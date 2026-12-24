@@ -17,6 +17,7 @@ interface IClashService {
 
     // Status
     ProcessEvent getCurrentProcessStatus();
+    boolean isTunActive();
 
     // Control
     void setSelectProxy(String proxy, String selected);
@@ -35,4 +36,5 @@ interface IClashService {
     GeneralPacket queryGeneral();
     void startUrlTest(in String[] proxies, IUrlTestCallback callback);
     String queryProxiesJson();
+    String queryModeProxies();
 }

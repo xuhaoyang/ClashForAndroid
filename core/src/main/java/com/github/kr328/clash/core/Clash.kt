@@ -466,6 +466,14 @@ class Clash(
         }
     }
 
+    /** Returns the proxy group and selection used by the current mode as JSON. */
+    fun queryModeProxies(): String {
+        val result = sendActionSync("getModeProxies") ?: return "{}"
+        val json = lenientJson.parseToJsonElement(result) as? JsonObject ?: return "{}"
+        if (json["code"]?.jsonPrimitive?.content?.toIntOrNull() != 0) return "{}"
+        return json["data"]?.toString() ?: "{}"
+    }
+
     fun setSelectProxy(key: String, value: String) {
         val params = mapOf(
             "group-name" to key,

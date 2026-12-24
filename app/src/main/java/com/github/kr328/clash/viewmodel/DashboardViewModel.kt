@@ -78,6 +78,23 @@ class DashboardViewModel : ViewModel() {
     var currentProxyName by mutableStateOf("")
         private set
 
+    /** Proxy group actually used by the current mode (empty in Direct mode). */
+    var modeProxyGroup by mutableStateOf("")
+        private set
+
+    /** Proxy selected in [modeProxyGroup] (empty in Direct mode). */
+    var modeProxyName by mutableStateOf("")
+        private set
+
+    var modeProxySelectable by mutableStateOf(false)
+        private set
+
+    var modeProxyOptions by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    var pendingVpnPermission by mutableStateOf<Intent?>(null)
+        private set
+
     var runningTime by mutableStateOf(0L)
         private set
 
@@ -89,6 +106,7 @@ class DashboardViewModel : ViewModel() {
     private var observer: IClashEventObserver? = null
     private var connectionListener: ((Boolean) -> Unit)? = null
     private var observerRegisteredOn: IClashService? = null
+    private var lastVpnRecoveryAttemptAt = 0L
     private val observerId = "dashboard_observer"
 
     fun setContext(context: Context) {
@@ -156,14 +174,29 @@ class DashboardViewModel : ViewModel() {
         isCoreRunning = status == ProcessEvent.STARTED
 
         val vpnModeNow = ServiceUtils.isVpnMode(ctx)
+        val tunActive = runCatching { service.isTunActive }.getOrDefault(false)
+        val vpnInterfaceActive = TunService.isVpnRunning(ctx)
         val running = if (vpnModeNow) {
-            TunService.isVpnRunning(ctx) && status == ProcessEvent.STARTED
+            status == ProcessEvent.STARTED && tunActive && vpnInterfaceActive
         } else {
             status == ProcessEvent.STARTED
         }
         val wasRunning = isVpnRunning
         isVpnMode = vpnModeNow
         isVpnRunning = running
+
+        // The core can be alive while the VPN interface is gone (e.g. VPN
+        // permission revoked or TunService lost). Restore the VPN instead of
+        // reporting a false "running" state.
+        if (vpnModeNow && status == ProcessEvent.STARTED && !tunActive &&
+            System.currentTimeMillis() - lastVpnRecoveryAttemptAt > 5000L
+        ) {
+            lastVpnRecoveryAttemptAt = System.currentTimeMillis()
+            val permissionIntent = runCatching { ServiceUtils.startProxyService(ctx) }.getOrNull()
+            if (permissionIntent != null) {
+                withContext(Dispatchers.Main) { pendingVpnPermission = permissionIntent }
+            }
+        }
 
         if (running) {
             if (vpnStartTime == 0L) {
@@ -202,8 +235,38 @@ class DashboardViewModel : ViewModel() {
                 currentProxyName = proxies.proxies[group.now]?.name ?: ""
             }
 
+            refreshModeProxies(service)
+
             if (running) updateNetworkInfo()
+        } else {
+            modeProxyGroup = ""
+            modeProxyName = ""
+            modeProxySelectable = false
+            modeProxyOptions = emptyList()
         }
+    }
+
+    /** Reads the proxy group and selection actually used by the current mode. */
+    private fun refreshModeProxies(service: IClashService) {
+        val raw = runCatching { service.queryModeProxies() }.getOrNull() ?: return
+        if (raw.isBlank() || raw == "{}") return
+        try {
+            val json = JSONObject(raw)
+            modeProxyGroup = json.optString("group", "")
+            modeProxyName = json.optString("proxy", "")
+            modeProxySelectable = json.optBoolean("selectable", false)
+            val options = json.optJSONArray("options")
+            modeProxyOptions = if (options != null) {
+                (0 until options.length()).mapNotNull { options.optString(it) }
+            } else {
+                emptyList()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun consumePendingVpnPermission() {
+        pendingVpnPermission = null
     }
 
     fun startProxy(context: Context): Intent? {
@@ -237,8 +300,27 @@ class DashboardViewModel : ViewModel() {
             try {
                 service.setMode(mode)
                 withContext(Dispatchers.Main) { currentMode = mode }
+                refreshModeProxies(service)
             } catch (e: Exception) {
                 showToast(e.message ?: "Unable to change proxy mode")
+            }
+        }
+    }
+
+    /** Applies a proxy selection for the group used by the current mode. */
+    fun setModeProxy(group: String, proxy: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val service = ServiceProvider.service
+            if (service == null) {
+                showToast("Service is not connected")
+                return@launch
+            }
+            try {
+                service.setSelectProxy(group, proxy)
+                withContext(Dispatchers.Main) { modeProxyName = proxy }
+                refreshModeProxies(service)
+            } catch (e: Exception) {
+                showToast(e.message ?: "Unable to change proxy")
             }
         }
     }
@@ -274,6 +356,7 @@ class DashboardViewModel : ViewModel() {
                         val service = ServiceProvider.service ?: return@launch
                         runCatching { service.profileService.queryActiveProfile() }
                             .onSuccess { activeProfileName = it?.name ?: "" }
+                        refreshModeProxies(service)
                     }
                 }
             }

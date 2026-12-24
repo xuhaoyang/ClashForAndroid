@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -49,6 +51,7 @@ import com.github.kr328.clash.ui.components.GlassIconAction
 import com.github.kr328.clash.ui.components.GlassPage
 import com.github.kr328.clash.ui.components.SymbolIcon
 import com.github.kr328.clash.viewmodel.DashboardViewModel
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -103,11 +106,19 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
     var showForceRestartDialog by remember { mutableStateOf(false) }
+    var showProxyPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.setContext(context)
         viewModel.startObserving()
         viewModel.syncServiceState()
+    }
+
+    LaunchedEffect(viewModel.pendingVpnPermission) {
+        viewModel.pendingVpnPermission?.let { intent ->
+            vpnPermissionLauncher.launch(intent)
+            viewModel.consumePendingVpnPermission()
+        }
     }
 
     GlassPage(
@@ -193,7 +204,11 @@ fun DashboardScreen(
                     )
                     ModeCard(
                         mode = viewModel.currentMode,
+                        proxyGroup = viewModel.modeProxyGroup,
+                        proxyName = viewModel.modeProxyName,
+                        proxyOptions = viewModel.modeProxyOptions,
                         onModeChange = viewModel::setMode,
+                        onPickProxy = { showProxyPicker = true },
                     )
                 }
             }
@@ -201,7 +216,7 @@ fun DashboardScreen(
             item {
                 ProfileSummaryCard(
                     profileName = viewModel.activeProfileName,
-                    proxyName = viewModel.currentProxyName,
+                    proxyName = if (viewModel.currentMode == "Direct") "" else viewModel.modeProxyName,
                     onClick = onProfileClick,
                 )
             }
@@ -238,6 +253,28 @@ fun DashboardScreen(
                 },
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+
+    OverlayDialog(
+        show = showProxyPicker,
+        title = stringResource(R.string.mode_proxy_select_title),
+        summary = viewModel.modeProxyGroup,
+        onDismissRequest = { showProxyPicker = false },
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(viewModel.modeProxyOptions) { option ->
+                    BasicComponent(
+                        title = option,
+                        onClick = {
+                            showProxyPicker = false
+                            viewModel.setModeProxy(viewModel.modeProxyGroup, option)
+                        },
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -403,7 +440,11 @@ fun TrafficCard(
 @Composable
 private fun ModeCard(
     mode: String,
+    proxyGroup: String,
+    proxyName: String,
+    proxyOptions: List<String>,
     onModeChange: (String) -> Unit,
+    onPickProxy: () -> Unit,
 ) {
     val modes = listOf("Rule", "Global", "Direct")
     val tabs = listOf(
@@ -411,12 +452,42 @@ private fun ModeCard(
         stringResource(R.string.clash_proxy_manage_summary_global),
         stringResource(R.string.clash_proxy_manage_summary_direct),
     )
-    TabRow(
-        tabs = tabs,
-        selectedTabIndex = modes.indexOf(mode).coerceAtLeast(0),
-        onTabSelected = { onModeChange(modes[it]) },
-        modifier = Modifier.fillMaxWidth(),
-    )
+    Column {
+        TabRow(
+            tabs = tabs,
+            selectedTabIndex = modes.indexOf(mode).coerceAtLeast(0),
+            onTabSelected = { onModeChange(modes[it]) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                if (mode == "Direct") {
+                    MiuixText(
+                        text = stringResource(R.string.mode_proxy_direct_hint),
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+                } else {
+                    InfoLine(
+                        label = stringResource(R.string.mode_proxy_group),
+                        value = proxyGroup.ifBlank { "---" },
+                    )
+                    BasicComponent(
+                        title = stringResource(R.string.mode_proxy_current),
+                        summary = proxyName.ifBlank { "---" },
+                        onClick = onPickProxy.takeIf { proxyOptions.isNotEmpty() },
+                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
